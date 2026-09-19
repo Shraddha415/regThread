@@ -506,3 +506,79 @@ end of each test **using the session under test**, not a second connection.
 was killed. Using one connection for both makes the ordering irrelevant. Truncating at all is only safe
 because Phase 0 has no `events` / `raw_documents` / `fetch_runs` rows referencing these tables; the
 docstring says so, because a later phase will need a different strategy.
+
+### 2026-09-19 23:05 IST — D-041 · impl · Conditional-GET validators are per-call arguments, not client state
+
+**What.** `PoliteClient.get()` takes optional `etag=` and `last_modified=`. The client never remembers
+or reuses a validator; the caller decides which requests are conditional.
+
+**Why.** Finding F06. §4.2 reads as a blanket policy — *"send If-None-Match/If-Modified-Since from the
+previous `fetch_runs` row"* — but `fetch_runs` holds exactly **one** `etag` per run, while a single run
+of `rbi_notifications` issues one feed GET plus N landing pages plus N PDFs. Taken literally, the client
+would send the feed's ETag on a PDF request, or the last document's ETag on the next run's feed request,
+get a spurious 304, mark the run `skipped`, and silently miss new circulars — the exact failure this
+system exists to prevent. Making it an argument means the driver sends validators on the listing request
+and not on document downloads, which is what §4.1 already implies. Three tests cover it, including one
+asserting that a plain `get()` sends neither header.
+
+### 2026-09-19 23:05 IST — D-042 · impl · The circuit breaker lives in `PoliteClient` but persists through the driver
+
+**What.** `PoliteClient` counts consecutive failures per `source_key` in memory, opens the breaker at 5
+and refuses further calls for 6 hours, and exposes `breaker_state()` / `load_breaker()`. It performs no
+database access at all. Phase 1's `fetch/driver.py` will read that state and write
+`sources.config.degraded_until` through `db/repo/sources.py`.
+
+**Why.** Finding F08 is a genuine conflict between sections: §2.3 says PoliteClient *"writes
+`fetch_runs`"* and persists `degraded_until`, while §4.1 gives `fetch_runs` to the driver, §13.3
+specifies this class with exactly **one** injection point (`transport`), and §13.4-1 puts all SQL in
+`db/repo`. §12 Phase 0 also demands breaker *unit tests on PoliteClient*, before `driver.py` exists.
+Splitting logic from persistence satisfies every one of those: the behaviour is here and testable with
+no database, and the writes happen where the invariants say they belong. `source_key=None` disables the
+breaker entirely, which `sources probe` needs — a probe must *report* a failure, not become degraded
+because of one.
+
+### 2026-09-19 23:05 IST — D-043 · impl · Spacing is keyed by host, and 2 s is a hard floor
+
+**What.** `interval_for(host)` returns `max(host_intervals.get(host, 5.0), 2.0)`. Reddit's hosts default
+to 2 s; everything else to 5 s.
+
+**Why.** Finding F07. The knob §4.4 exposes is per-*source* but the state it controls is per-*domain*:
+seven NPCI sources share `www.npci.org.in`, four RBI sources share two RBI hosts, three Reddit sources
+share `www.reddit.com`. Keying the timestamp by host is the only way the guarantee means anything. NFR-4
+states a flat "≥ 5 s between requests to the same domain" while §4.2 and §4.4 carve out 2 s for Reddit;
+SYSTEM_DESIGN wins on design, so 2 s is permitted and enforced as an absolute floor — a future config
+edit cannot set 0.1 s.
+
+### 2026-09-19 23:05 IST — D-044 · impl · An unreachable or missing robots.txt is treated as permission
+
+**What.** 404, 5xx, or a transport error on `/robots.txt` caches an "unavailable" entry for that host
+and allows the request. A parsed `Disallow` raises `RobotsDisallowed`, and no page request is made.
+
+**Why.** §4.2 requires robots.txt to be honoured but states no rule for the case where it cannot be
+read. Treating unreachable as Disallow would take the entire pipeline down whenever a regulator's web
+server hiccups on one file; treating it as Allow is the convention every major crawler and
+`urllib.robotparser` itself follows. The permissive choice is recorded because it is a judgement, not a
+reading of the spec.
+
+### 2026-09-19 23:05 IST — D-045 · impl · The response body is read in chunks against the cap and returned as bytes
+
+**What.** `_read_capped()` checks `content-length` first, then streams, aborting with
+`ResponseTooLarge` the moment the accumulated size passes 25 MB. The bytes are returned to the caller
+rather than written back onto the `httpx.Response`.
+
+**Why.** §4.2's 25 MB cap and §10's "PyMuPDF opens untrusted PDFs" are both about not letting a remote
+server decide how much memory we spend. Trusting `content-length` alone is not enough — a server can
+understate or omit it — so the running total is the real check. Returning the bytes avoids assigning to
+httpx's private `_content` to complete a stream in place, which was the first draft.
+
+### 2026-09-19 23:05 IST — D-046 · impl · `allowed_hosts` is a per-call argument, checked before the request and after redirects
+
+**What.** `get(..., allowed_hosts=...)` refuses a URL whose host is not listed, and refuses again if a
+redirect lands off-list. `None` means unrestricted, and no source configures a list yet.
+
+**Why.** §10 requires the allow-list, but no `config/*.yaml` defines one, and as specified it would
+block the very documents the adapters need — RBI PDFs live on `rbidocs.rbi.org.in`, BSE attachments on
+`www.bseindia.com`, neither of which is the source URL's host. Building the mechanism now and leaving
+the lists empty means Phase 1 can populate them per source from what the probe actually observes,
+instead of guessing hostnames today. Checking *after* redirects is the part that matters: an open
+redirect on a regulator's site is the realistic attack, not a bad URL in our own config.

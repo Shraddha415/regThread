@@ -65,6 +65,10 @@ class Settings(BaseSettings):
     tz: str = "Asia/Kolkata"
     data_dir: Path = Path("/app/data")
     contact_email: str = ""
+    #: Project URL for the outbound User-Agent. §4.2 writes it as `https://github.com/<owner>/regthreads`
+    #: but no variable in §13.2 supplies the owner, so it is configurable and omitted when empty —
+    #: NFR-4 requires a contact address, not a URL.
+    repo_url: str = ""
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     # ------------------------------------------------------------------ LLM (§5.6)
