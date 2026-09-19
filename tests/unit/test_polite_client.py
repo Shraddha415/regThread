@@ -16,6 +16,7 @@ from regthreads.fetch.http import (
     CircuitOpen,
     FetchError,
     HostNotAllowed,
+    InvalidRequestURL,
     PoliteClient,
     ResponseTooLarge,
     RobotsDisallowed,
@@ -436,29 +437,50 @@ def test_a_transport_error_is_retried() -> None:
     assert attempts["n"] == 3
 
 
-def test_backoff_is_bounded() -> None:
-    """§4.2: exponential, capped at 30 s. A run that blocks for minutes is worse than a failed run.
+def test_backoff_is_capped_at_thirty_seconds() -> None:
+    """§4.2: exponential, capped at 30 s.
 
-    `clock.slept` interleaves two kinds of wait — tenacity's backoff and PoliteClient's per-host
-    spacing, the latter topped up by however much the backoff already consumed — so the assertion is on
-    the bound that matters rather than on each individual value.
+    Driven with enough attempts that the uncapped series would blow past 30 s, and asserted with
+    equality — the previous version used three attempts and `<= 30.0`, which the series never reaches,
+    so it passed no matter what the cap was set to.
     """
-    client, clock = make_client(lambda r: httpx.Response(503))
+    client, clock = make_client(lambda r: httpx.Response(503), max_attempts=8)
     with pytest.raises(FetchError):
         client.get("https://rbi.invalid/a")
-    assert clock.slept, "three failing attempts should have waited between them"
-    assert max(clock.slept) <= 30.0
-    assert clock.total_slept <= 70.0
+    assert max(clock.slept) == pytest.approx(30.0)
 
 
 def test_backoff_grows_between_attempts() -> None:
-    """Fixed-interval retries against a rate limiter are what earn a longer ban."""
-    client, clock = make_client(lambda r: httpx.Response(429))
+    """Fixed-interval retries against a rate limiter are what earn a longer ban.
+
+    The waits are captured from tenacity directly. Filtering `clock.slept` by magnitude does not work:
+    per-host spacing sleeps land in the same list and are topped up by whatever the backoff consumed,
+    so a constant backoff could still produce a growing-looking series.
+    """
+    waits: list[float] = []
+    clock = FakeClock()
+    original = clock.sleep
+
+    def spy(seconds: float) -> None:
+        waits.append(seconds)
+        original(seconds)
+
+    client = PoliteClient(
+        contact_email=EMAIL,
+        transport=httpx.MockTransport(lambda r: httpx.Response(429)),
+        obey_robots=False,
+        sleep=spy,
+        monotonic=clock.monotonic,
+        max_attempts=4,
+        # No spacing, so every recorded sleep is a retry backoff and nothing else.
+        host_intervals={"rbi.invalid": 0.0},
+        default_interval_s=0.0,
+    )
     with pytest.raises(FetchError):
         client.get("https://rbi.invalid/a")
-    backoffs = [s for s in clock.slept if s >= 2.0]
-    assert len(backoffs) >= 2
-    assert backoffs[-1] > backoffs[0]
+    assert len(waits) == 3, waits
+    assert waits == sorted(waits)
+    assert waits[-1] > waits[0]
 
 
 # =========================================================================== size cap (§4.2, §10)
@@ -526,3 +548,129 @@ def test_redirects_are_followed_and_the_final_url_reported() -> None:
 def test_the_client_closes_cleanly_as_a_context_manager() -> None:
     with PoliteClient(contact_email=EMAIL, transport=httpx.MockTransport(ok()), obey_robots=False) as c:
         assert c.get("https://x.invalid/a").status_code == 200
+
+
+# =========================================================================== redirect chains (§10)
+def test_every_redirect_hop_is_checked_not_just_the_last() -> None:
+    """The attack D-046 names: an open redirect that bounces through a forbidden host and back.
+
+    Checking only `response.url` passes this chain, because the final hop is allowed.
+    """
+    hops: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        hops.append(str(request.url))
+        if request.url.path == "/a":
+            return httpx.Response(302, headers={"location": "http://169.254.169.254/latest/meta-data/"})
+        if request.url.host == "169.254.169.254":
+            return httpx.Response(302, headers={"location": "https://rbi.invalid/final"})
+        return httpx.Response(200, content=b"secret-from-metadata")
+
+    client, _ = make_client(handler)
+    with pytest.raises(HostNotAllowed, match=r"169\.254\.169\.254"):
+        client.get("https://rbi.invalid/a", allowed_hosts={"rbi.invalid"})
+    assert hops == ["https://rbi.invalid/a"], "the disallowed host must never be contacted"
+
+
+def test_an_allowed_redirect_chain_still_works() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/a":
+            return httpx.Response(302, headers={"location": "https://docs.rbi.invalid/x.pdf"})
+        return httpx.Response(200, content=b"%PDF-1.7")
+
+    client, _ = make_client(handler)
+    response = client.get(
+        "https://rbi.invalid/a", allowed_hosts={"rbi.invalid", "docs.rbi.invalid"}
+    )
+    assert response.content == b"%PDF-1.7"
+    assert response.final_url == "https://docs.rbi.invalid/x.pdf"
+
+
+def test_a_relative_redirect_is_resolved_before_being_checked() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/a":
+            return httpx.Response(302, headers={"location": "/b"})
+        return httpx.Response(200, content=b"ok")
+
+    client, _ = make_client(handler)
+    assert client.get("https://rbi.invalid/a", allowed_hosts={"rbi.invalid"}).content == b"ok"
+
+
+def test_a_redirect_loop_terminates() -> None:
+    client, _ = make_client(lambda r: httpx.Response(302, headers={"location": "https://rbi.invalid/loop"}))
+    with pytest.raises(FetchError, match="redirects"):
+        client.get("https://rbi.invalid/loop", allowed_hosts={"rbi.invalid"})
+
+
+# =========================================================================== malformed URLs
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "https://rbi.invalid:notaport/a",
+        "http://[::1/a",
+        "https://",
+        "//rbi.invalid/a",
+        "/relative/path",
+        "https://\x00bad/a",
+        "",
+    ],
+)
+def test_a_malformed_url_raises_fetch_error_not_a_bare_value_error(bad: str) -> None:
+    """`sources probe --all` catches FetchError; anything else aborts the whole run (D-047)."""
+    client, _ = make_client(ok())
+    with pytest.raises(InvalidRequestURL):
+        client.get(bad)
+
+
+def test_a_malformed_url_does_not_degrade_the_source() -> None:
+    """One bad scraped href must not take a healthy source offline for six hours."""
+    client, _ = make_client(ok())
+    for _ in range(BREAKER_THRESHOLD + 2):
+        with pytest.raises(InvalidRequestURL):
+            client.get("//rbi.invalid/a", source_key="rbi")
+    assert client.breaker_state("rbi").consecutive_failures == 0
+
+
+def test_invalid_request_url_is_a_fetch_error() -> None:
+    assert issubclass(InvalidRequestURL, FetchError)
+
+
+# =========================================================================== robots.txt hardening
+def test_an_oversized_robots_file_is_refused_and_treated_as_absent() -> None:
+    """robots.txt is downloaded from the same untrusted hosts as everything else (D-045)."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, content=b"# " + b"x" * (600 * 1024))
+        return httpx.Response(200, content=b"page")
+
+    client, _ = make_client(handler, obey_robots=True)
+    assert client.get("https://rbi.invalid/a").status_code == 200  # allowed, not crashed
+
+
+def test_robots_is_not_followed_to_another_host() -> None:
+    """Another site's robots.txt has no authority over this one."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "rbi.invalid" and request.url.path == "/robots.txt":
+            return httpx.Response(301, headers={"location": "https://cdn.invalid/robots.txt"})
+        if request.url.host == "cdn.invalid":
+            return httpx.Response(200, text="User-agent: *\nDisallow: /")
+        return httpx.Response(200, content=b"page")
+
+    client, _ = make_client(handler, obey_robots=True)
+    # The off-host Disallow must be ignored, not obeyed.
+    assert client.get("https://rbi.invalid/a").status_code == 200
+
+
+def test_a_same_host_robots_redirect_is_followed() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(301, headers={"location": "/static/robots.txt"})
+        if request.url.path == "/static/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nDisallow: /private/")
+        return httpx.Response(200, content=b"page")
+
+    client, _ = make_client(handler, obey_robots=True)
+    with pytest.raises(RobotsDisallowed):
+        client.get("https://rbi.invalid/private/x")

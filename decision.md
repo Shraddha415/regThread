@@ -665,3 +665,64 @@ MIT, 67 MB. No model was downloaded.
 network in unit tests and it would be easy to assume this check cannot be automated. Two Phase 3
 consequences noted in `source-notes.md`: the model truncates at 512 tokens, and it expects a query
 prefix for asymmetric search — neither is a defect, both will change how `embed/` is written.
+
+---
+
+## Phase 0 — post-implementation code review
+
+An adversarial review of the Phase 0 code (five reviewers by subsystem, each finding then handed to an
+independent verifier told to refute it and to reproduce before confirming) returned **21 findings that
+survived verification** — 12 CONFIRMED, 9 PARTIAL — out of 24 raised. The fixes follow.
+
+### 2026-09-20 01:40 IST — D-054 · impl · `allowed_hosts` validates every redirect hop, before contact
+
+**What.** When `allowed_hosts` is given, `PoliteClient` sends with `follow_redirects=False` and follows
+the chain itself, checking each `Location` target **before** issuing the request, capped at 5 hops.
+Without an allow-list nothing changes: the client keeps `follow_redirects=True` exactly as §4.2 says.
+
+**Why.** A confirmed **high-severity** bug in my own code. `follow_redirects=True` makes httpx walk the
+whole chain inside one `send()`, so only the *final* URL was ever visible — and the old check tested
+only that. Reproduced: a chain `rbi.invalid → 169.254.169.254/latest/meta-data/ → rbi.invalid` returned
+HTTP 200 with the metadata body and **no exception**, because the last hop was allowed. The control was
+therefore blind to the one attack it exists for, which D-046 itself calls "the part that matters". The
+existing test only put the disallowed host last, so it could not catch this.
+Making the change conditional on `allowed_hosts` avoids contradicting §4.2's client configuration, so no
+ADR is needed. **Verified:** the link-local address is now never contacted — the `hops` list contains
+only the first URL.
+
+### 2026-09-20 01:40 IST — D-055 · impl · `InvalidRequestURL`, and a malformed URL never trips a breaker
+
+**What.** New `InvalidRequestURL(FetchError)`. Every bad-URL path — `urlparse` raising on a broken IPv6
+literal, a URL with no host, `httpx.InvalidURL` from `build_request` — now raises it, and `get()`
+re-raises it *without* calling `_record_failure`.
+
+**Why.** Two problems, both confirmed. First, `httpx.InvalidURL` is **not** an `httpx.HTTPError`, so it
+sailed past `_once`'s handler and out of `get()` as an undocumented exception type; `probe_source`
+catches only `FetchError`, so a single protocol-relative href like `//rbidocs.rbi.org.in/x.pdf` would
+have aborted an entire `sources probe --all` run — exactly what D-047 promises cannot happen. Second,
+the handling was inconsistent: two of six malformed shapes reached the breaker and four did not. It is
+now uniform and deliberately *not* counted, because a bad href in one page is our bug, not the source
+being down, and degrading a healthy regulator for six hours over it would be wrong.
+
+### 2026-09-20 01:40 IST — D-056 · impl · robots.txt is size-capped and never followed off-host
+
+**What.** The robots fetch streams through `_read_capped` with its own 512 KB cap, refuses to follow a
+redirect to a different host (treating it as "no robots file"), follows a same-host redirect one hop,
+and maps every failure to "unavailable".
+
+**Why.** Confirmed: the old code called `self._client.get()` with no cap and then `response.text`, so a
+42 MB `/robots.txt` was buffered and decoded twice — the one download in the system that ignored the
+cap D-045 exists to enforce, from the same untrusted hosts as everything else. Following a redirect
+off-host was worse than pointless: another site's `Disallow` has no authority over this one, and obeying
+it lets any host with an open redirect switch our crawler off.
+
+### 2026-09-20 01:40 IST — D-057 · test · Two backoff tests could not fail
+
+**What.** `test_backoff_is_bounded` asserted `max(slept) <= 30.0` over a **3-attempt** run whose series
+never approaches 30 s — it passed for any cap. It now runs 8 attempts and asserts equality with 30.0.
+`test_backoff_grows_between_attempts` filtered `clock.slept` by magnitude, which also catches per-host
+spacing sleeps, so a constant backoff could still look like a growing series; it now captures tenacity's
+waits through a sleep spy with spacing set to zero, so the assertion sees only retry backoffs.
+
+**Why.** A test that cannot fail is worse than no test: it reports coverage of a property nothing
+checks. Both were mine, and both were flagged by the review rather than by me.

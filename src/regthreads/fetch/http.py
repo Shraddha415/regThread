@@ -28,7 +28,7 @@ import time
 import urllib.robotparser
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import ParseResult, urlparse, urlunparse
 
 import httpx
 from tenacity import RetryCallState, Retrying, retry_if_exception_type, stop_after_attempt, wait_exponential
@@ -45,6 +45,11 @@ DEFAULT_HOST_INTERVALS: dict[str, float] = {"www.reddit.com": 2.0, "reddit.com":
 
 #: §4.2 / §10: PyMuPDF opens whatever we download, so the download itself is capped.
 MAX_RESPONSE_BYTES = 25 * 1024 * 1024
+#: robots.txt comes from the same untrusted hosts as everything else, so it gets a cap too — a much
+#: smaller one, because a robots file this large is already pathological.
+MAX_ROBOTS_BYTES = 512 * 1024
+#: Hops followed manually when an allow-list is in force. Real regulator redirects are 1-2 deep.
+MAX_MANUAL_REDIRECTS = 5
 #: §4.2: connect 10 s, total 30 s.
 DEFAULT_TIMEOUT = httpx.Timeout(30.0, connect=10.0)
 ROBOTS_TTL_S = 24 * 60 * 60
@@ -66,6 +71,15 @@ class RobotsDisallowed(FetchError):
 
 class ResponseTooLarge(FetchError):
     """The response exceeded :data:`MAX_RESPONSE_BYTES` (§4.2, §10)."""
+
+
+class InvalidRequestURL(FetchError):
+    """The URL itself is malformed — a bad scraped href, not a failing source.
+
+    A subclass of :class:`FetchError` so callers keep one `except`, but handled separately by
+    :meth:`PoliteClient.get`: it never counts towards a circuit breaker. A stray `//host/path` in one
+    page must not degrade the source for six hours; the source is fine, our URL is not.
+    """
 
 
 class HostNotAllowed(FetchError):
@@ -243,7 +257,10 @@ class PoliteClient:
     def robots_allows(self, url: str) -> bool:
         if not self.obey_robots:
             return True
-        parsed = urlparse(url)
+        try:
+            parsed = urlparse(url)
+        except ValueError as exc:
+            raise InvalidRequestURL(f"{url}: unparseable URL: {exc}") from exc
         entry = self._robots.get(parsed.netloc)
         if entry is None or self.monotonic() - entry.fetched_at_monotonic > ROBOTS_TTL_S:
             entry = self._load_robots(parsed)
@@ -252,21 +269,58 @@ class PoliteClient:
             return True
         return entry.parser.can_fetch(self.user_agent, url)
 
-    def _load_robots(self, parsed: object) -> _RobotsEntry:
-        assert isinstance(parsed, type(urlparse("http://x")))
+    def _unavailable(self) -> _RobotsEntry:
+        return _RobotsEntry(parser=None, fetched_at_monotonic=self.monotonic(), unavailable=True)
+
+    def _load_robots(self, parsed: ParseResult) -> _RobotsEntry:
+        """Fetch and parse one host's robots.txt.
+
+        Size-capped like every other download (D-045): robots.txt comes from the same untrusted hosts,
+        and the first implementation buffered whatever the server sent. Redirects are not followed
+        across hosts — another site's robots.txt has no authority over this one, so an off-host redirect
+        is treated as "no robots file" rather than as rules to obey.
+        """
         robots_url = urlunparse((parsed.scheme, parsed.netloc, "/robots.txt", "", "", ""))
         try:
             self._wait_turn(parsed.netloc)
-            response = self._client.get(robots_url)
-        except httpx.HTTPError as exc:
+            request = self._client.build_request("GET", robots_url)
+            response = self._client.send(request, stream=True, follow_redirects=False)
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
             log.info("polite.robots_unreachable", url=robots_url, error=str(exc))
-            return _RobotsEntry(parser=None, fetched_at_monotonic=self.monotonic(), unavailable=True)
-        if response.status_code >= 400:
-            # 404 means "no restrictions"; 5xx means we could not find out. Both are treated as allow,
-            # which is the standard crawler convention and what every major library does.
-            return _RobotsEntry(parser=None, fetched_at_monotonic=self.monotonic(), unavailable=True)
+            return self._unavailable()
+
+        try:
+            if response.is_redirect:
+                location = response.headers.get("location", "")
+                target_host = urlparse(str(httpx.URL(robots_url).join(location))).netloc if location else ""
+                if target_host != parsed.netloc:
+                    log.info("polite.robots_offhost_redirect", url=robots_url, target=target_host)
+                    return self._unavailable()
+                # Same-host redirect: one more hop, still capped.
+                response.close()
+                self._wait_turn(parsed.netloc)
+                response = self._client.send(
+                    self._client.build_request("GET", str(httpx.URL(robots_url).join(location))),
+                    stream=True,
+                    follow_redirects=False,
+                )
+            if response.status_code >= 400:
+                # 404 means "no restrictions"; 5xx means we could not find out. Both are treated as
+                # allow, which is the standard crawler convention (D-044).
+                return self._unavailable()
+            try:
+                body = self._read_capped(response, robots_url, max_bytes=MAX_ROBOTS_BYTES)
+            except ResponseTooLarge as exc:
+                log.warning("polite.robots_too_large", url=robots_url, error=str(exc))
+                return self._unavailable()
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
+            log.info("polite.robots_unreachable", url=robots_url, error=str(exc))
+            return self._unavailable()
+        finally:
+            response.close()
+
         parser = urllib.robotparser.RobotFileParser()
-        parser.parse(response.text.splitlines())
+        parser.parse(body.decode("utf-8", errors="replace").splitlines())
         return _RobotsEntry(parser=parser, fetched_at_monotonic=self.monotonic())
 
     # ------------------------------------------------------------------ the request
@@ -290,10 +344,17 @@ class PoliteClient:
                 it. ``None`` means unrestricted; no source configures a list yet.
 
         Raises:
-            CircuitOpen, RobotsDisallowed, HostNotAllowed, ResponseTooLarge, FetchError.
+            CircuitOpen, RobotsDisallowed, HostNotAllowed, ResponseTooLarge, InvalidRequestURL,
+            FetchError. Every one of them is a :class:`FetchError`, so one `except` suffices.
         """
-        parsed = urlparse(url)
-        host = parsed.netloc
+        try:
+            host = urlparse(url).netloc
+        except ValueError as exc:
+            # A malformed IPv6 literal raises out of the stdlib. Everything this method can fail with
+            # must be a FetchError, or `sources probe --all` dies on one bad scraped href (D-047).
+            raise InvalidRequestURL(f"{url}: unparseable URL: {exc}") from exc
+        if not host:
+            raise InvalidRequestURL(f"{url}: URL has no host (is it relative?)")
         if allowed_hosts is not None and host not in allowed_hosts:
             raise HostNotAllowed(f"{host} is not in the allow-list for this source")
 
@@ -313,16 +374,18 @@ class PoliteClient:
 
         started = self.monotonic()
         try:
-            response, body = self._attempt(url, request_headers)
+            response, body = self._attempt(url, request_headers, allowed_hosts)
+        except InvalidRequestURL:
+            raise  # our URL is wrong, not the source; see InvalidRequestURL
         except FetchError:
             self._record_failure(source_key)
             raise
 
-        if allowed_hosts is not None:
-            final_host = urlparse(str(response.url)).netloc
-            if final_host not in allowed_hosts:
-                self._record_failure(source_key)
-                raise HostNotAllowed(f"redirected to {final_host}, which is not in the allow-list")
+        if allowed_hosts is not None and urlparse(str(response.url)).netloc not in allowed_hosts:
+            # Unreachable if _resolve_redirects did its job; kept so a future refactor cannot quietly
+            # remove the guarantee without a test failing.
+            self._record_failure(source_key)
+            raise HostNotAllowed(f"final URL {response.url} is not in the allow-list")
 
         self._record_success(source_key)
         return FetchResponse(
@@ -334,7 +397,9 @@ class PoliteClient:
             elapsed_ms=int((self.monotonic() - started) * 1000),
         )
 
-    def _attempt(self, url: str, headers: dict[str, str]) -> tuple[httpx.Response, bytes]:
+    def _attempt(
+        self, url: str, headers: dict[str, str], allowed_hosts: set[str] | None = None
+    ) -> tuple[httpx.Response, bytes]:
         """Issue the request with §4.2's retry policy: 3 attempts, exponential 2-30 s, 429/5xx only."""
 
         def _before_sleep(state: RetryCallState) -> None:
@@ -349,18 +414,18 @@ class PoliteClient:
             before_sleep=_before_sleep,
         )
         try:
-            return retrying(self._once, url, headers)
+            return retrying(self._once, url, headers, allowed_hosts)
         except _Retryable as exc:
             raise FetchError(f"{url}: {exc}") from exc
 
-    def _once(self, url: str, headers: dict[str, str]) -> tuple[httpx.Response, bytes]:
-        self._wait_turn(urlparse(url).netloc)
-        try:
-            response = self._client.send(
-                self._client.build_request("GET", url, headers=headers), stream=True
-            )
-        except httpx.HTTPError as exc:
-            raise _Retryable(f"transport error: {exc}") from exc
+    def _once(
+        self, url: str, headers: dict[str, str], allowed_hosts: set[str] | None = None
+    ) -> tuple[httpx.Response, bytes]:
+        response = (
+            self._send(url, headers)
+            if allowed_hosts is None
+            else self._send_checking_every_hop(url, headers, allowed_hosts)
+        )
 
         try:
             if response.status_code in RETRY_STATUS_CODES:
@@ -373,21 +438,74 @@ class PoliteClient:
         finally:
             response.close()
 
-    def _read_capped(self, response: httpx.Response, url: str) -> bytes:
+    def _send(self, url: str, headers: dict[str, str]) -> httpx.Response:
+        """One streamed GET, redirects followed by httpx as §4.2 specifies."""
+        self._wait_turn(urlparse(url).netloc)
+        try:
+            return self._client.send(self._client.build_request("GET", url, headers=headers), stream=True)
+        except httpx.InvalidURL as exc:
+            # Not an httpx.HTTPError, so it would otherwise escape the whole retry/FetchError contract.
+            raise InvalidRequestURL(f"{url}: invalid URL: {exc}") from exc
+        except httpx.HTTPError as exc:
+            raise _Retryable(f"transport error: {exc}") from exc
+        except ValueError as exc:
+            raise InvalidRequestURL(f"{url}: unparseable URL: {exc}") from exc
+
+    def _send_checking_every_hop(
+        self, url: str, headers: dict[str, str], allowed_hosts: set[str]
+    ) -> httpx.Response:
+        """Follow redirects by hand, validating each target *before* it is contacted (§10).
+
+        `follow_redirects=True` on the shared client (§4.2) makes httpx walk the whole chain inside one
+        `send()`, so only the final URL is ever visible to the caller. That is not an SSRF control: a
+        chain like `allowed -> 169.254.169.254 -> allowed` contacts the link-local address and returns a
+        clean 200. Redirects are therefore followed manually whenever an allow-list is in force — only
+        then, so the client keeps the configuration §4.2 prescribes for every other request.
+        """
+        current = url
+        for _ in range(MAX_MANUAL_REDIRECTS + 1):
+            self._wait_turn(urlparse(current).netloc)
+            try:
+                request = self._client.build_request("GET", current, headers=headers)
+                response = self._client.send(request, stream=True, follow_redirects=False)
+            except httpx.InvalidURL as exc:
+                raise InvalidRequestURL(f"{current}: invalid URL: {exc}") from exc
+            except httpx.HTTPError as exc:
+                raise _Retryable(f"transport error: {exc}") from exc
+            except ValueError as exc:
+                raise InvalidRequestURL(f"{current}: unparseable URL: {exc}") from exc
+
+            if not response.is_redirect:
+                return response
+
+            location = response.headers.get("location", "")
+            response.close()
+            target = str(httpx.URL(current).join(location)) if location else ""
+            if not target:
+                raise FetchError(f"{current}: redirect with no Location header")
+            target_host = urlparse(target).netloc
+            if target_host not in allowed_hosts:
+                # Refused *before* the request is issued, so the disallowed host is never contacted.
+                raise HostNotAllowed(f"redirect to {target_host} is not in the allow-list")
+            current = target
+        raise FetchError(f"{url}: more than {MAX_MANUAL_REDIRECTS} redirects")
+
+    def _read_capped(self, response: httpx.Response, url: str, max_bytes: int | None = None) -> bytes:
         """Read the body, aborting past the size cap instead of buffering an unbounded download.
 
         Returned rather than written back onto the response: a server that understates or omits
         `content-length` must not be able to make us buffer an unbounded body, and completing an httpx
         stream in place means assigning to a private attribute.
         """
+        cap = self.max_bytes if max_bytes is None else max_bytes
         declared = response.headers.get("content-length")
-        if declared and declared.isdigit() and int(declared) > self.max_bytes:
-            raise ResponseTooLarge(f"{url}: content-length {declared} exceeds {self.max_bytes}")
+        if declared and declared.isdigit() and int(declared) > cap:
+            raise ResponseTooLarge(f"{url}: content-length {declared} exceeds {cap}")
         total = 0
         chunks: list[bytes] = []
         for chunk in response.iter_bytes():
             total += len(chunk)
-            if total > self.max_bytes:
-                raise ResponseTooLarge(f"{url}: body exceeds {self.max_bytes} bytes")
+            if total > cap:
+                raise ResponseTooLarge(f"{url}: body exceeds {cap} bytes")
             chunks.append(chunk)
         return b"".join(chunks)
