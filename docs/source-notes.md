@@ -43,3 +43,26 @@ unresolved and must not be hardcoded.
   would change index behaviour under a running database. `trixie` variants exist for the same version;
   bookworm is chosen to match the `python:3.12-slim` base used by the app image.
 - **Used in:** `.github/workflows/ci.yml`, `docker-compose.yml`.
+
+---
+
+## §3 DDL — executes as written on PostgreSQL 16 + pgvector — PASS
+
+- **Checked** 2026-09-19 by running the §3.1 and §3.2 SQL blocks, extracted verbatim from
+  `docs/SYSTEM_DESIGN.md`, against `pgvector/pgvector:0.8.6-pg16-bookworm`
+  (PostgreSQL 16.15, pgvector 0.8.6, pg_trgm 1.6).
+- **Result:** 21 tables, 15 enum types, 59 indexes, no errors and no warnings. Specifically confirmed:
+  - the forward-reference order works — `threads.root_event_id` is added by `ALTER TABLE` after
+    `events` exists, and `events.thread_id` references `threads`, which is already created;
+  - `events.search_tsv` is accepted as a `GENERATED ALWAYS AS (…) STORED` column, i.e. every function
+    in that expression (`to_tsvector(regconfig, text)`, `setweight`, `coalesce`, `||`) is IMMUTABLE;
+  - `events_ref_trgm … USING gin (reference_number gin_trgm_ops)` and
+    `event_embeddings_hnsw … USING hnsw (embedding vector_cosine_ops)` both build;
+  - `gen_random_uuid()` is available without `pgcrypto`;
+  - `event_embeddings.embedding` reports `vector(384)`, matching Appendix A V13's expected dimension
+    (the model name itself is still unverified — that needs fastembed's supported-model list).
+- **Round trip:** `downgrade base` → `upgrade head` reproduces the schema exactly, and a second
+  `upgrade head` creates nothing new (§13.4-8).
+- **One implementation note, not a DDL defect:** the DDL cannot be executed with Alembic's
+  `op.execute()`, because SQLAlchemy parses `:false` inside the `effective_dates` comment as a bind
+  parameter. The migration uses `exec_driver_sql` instead — see `decision.md` D-021.
