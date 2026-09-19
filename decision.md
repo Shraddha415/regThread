@@ -626,3 +626,42 @@ the V-ids exist only in a Markdown table, so there is no register to enumerate, 
 source facts at all. Printing them as UNKNOWN with their actual resolution method means a clean
 `sources probe --all` can never be mistaken for "every VERIFY row is resolved" — which is exactly what
 the Phase 0 Definition of Done turns on.
+
+### 2026-09-19 23:55 IST — D-051 · impl · `caps.py` resolves prices with `get_model_info()`, never `model in litellm.model_cost`
+
+**What.** The capability probe calls `litellm.get_model_info(model)` inside a `try/except` and returns
+the resolved per-token prices. It never tests membership of `litellm.model_cost`.
+
+**Why.** Finding F14, confirmed empirically against the installed LiteLLM 1.101.0. The price map keys
+Vertex **Claude** models *with* the `vertex_ai/` prefix (39 such keys) and Vertex **Gemini** models
+*without* it, so `"vertex_ai/gemini-2.5-flash" in litellm.model_cost` is `False` while
+`get_model_info()` returns real prices for the same string and `cost_per_token()` bills it correctly.
+Since §5.6 makes an unpriceable model a hard stop for `extract-llm`, the membership test would have
+bricked precisely the fallback A-6 depends on if Claude is not enabled in Model Garden. Also recorded:
+`supports_response_schema` and `supports_prompt_caching` are on **`litellm.utils`**, not the top-level
+module, so §5.6's `caps.supports_prompt_caching(model)` needs the deeper import. Both in
+`docs/source-notes.md` under V12.
+
+### 2026-09-19 23:55 IST — D-052 · impl · §13.4 invariants are enforced by a test, not by review
+
+**What.** `tests/unit/test_invariants.py` parses every module under `src/regthreads/` with `ast` and
+asserts: no provider SDK imported outside `extract/llm/{client,caps,batch}.py`; no `os.environ` outside
+`settings.py`; no `GOOGLE_APPLICATION_CREDENTIALS` in application code; no `vertex_*` parameter passed
+to `completion()`; no raw SQL outside `db/repo/` (with `api/app.py`'s `select 1` liveness ping listed
+explicitly rather than tolerated silently).
+
+**Why.** `CLAUDE.md` says to stop and write an ADR rather than break one of these, which only works if
+breaking one is *noticed*. Four of the five are a one-line import away from being violated by someone
+adding a feature in good faith, and a code review catches that only when the reviewer thinks to grep.
+The test also fails if an allowlisted file is renamed, so the allowlist cannot quietly stop matching the
+tree. All pass today.
+
+### 2026-09-19 23:55 IST — D-053 · impl · V13 resolved offline; the fastembed listing is metadata only
+
+**What.** `TextEmbedding.list_supported_models()` confirms `BAAI/bge-small-en-v1.5` at 384 dimensions,
+MIT, 67 MB. No model was downloaded.
+
+**Why.** Appendix A V13. Worth recording that the *listing* needs no network, because §13.4-9 forbids
+network in unit tests and it would be easy to assume this check cannot be automated. Two Phase 3
+consequences noted in `source-notes.md`: the model truncates at 512 tokens, and it expects a query
+prefix for asymmetric search — neither is a defect, both will change how `embed/` is written.

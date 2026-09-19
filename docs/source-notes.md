@@ -122,3 +122,28 @@ returns the resolved per-token prices rather than a boolean. Recorded as `decisi
 
 Run `uv run regthreads llm probe --model <candidate> --write-notes` once the service-account key is in
 place; it appends its own dated block below.
+
+---
+
+## V13 — fastembed model name and dimension — PASS
+
+- **Checked** 2026-09-19 with `fastembed.TextEmbedding.list_supported_models()` (fastembed 0.8.0).
+  The listing is metadata only — no model download — so this check is offline-safe and does not
+  conflict with §13.4-9.
+- **`BAAI/bge-small-en-v1.5` is present**, with:
+
+  | Field | Value |
+  |---|---|
+  | `dim` | **384** — matches `event_embeddings.embedding vector(384)` in §3.2 |
+  | `license` | MIT |
+  | `size_in_GB` | 0.067 (§1 says "~130 MB"; the ONNX file is about half that) |
+  | `model_file` | `model_optimized.onnx` |
+  | description | English, unimodal, 512-token truncation, uses prefixes for queries vs documents |
+
+- **Adopted:** `EMBED_MODEL=BAAI/bge-small-en-v1.5`, unchanged from §13.2.
+- **Two notes for Phase 3, not defects:** the model truncates at **512 tokens**, so a long circular is
+  embedded from its first ~2,000 characters unless the input is chunked or the summary is embedded
+  instead; and the model expects a **query prefix** for asymmetric search, which matters when
+  `/search` embeds a user's query against document vectors.
+- **First use downloads the model** (~67 MB) into `FASTEMBED_CACHE_PATH`. Unit tests must not embed
+  anything (§13.4-9); the download belongs to a warm-up step or the first scheduler run.
