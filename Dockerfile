@@ -11,8 +11,10 @@ RUN apt-get update \
       curl \
  && rm -rf /var/lib/apt/lists/*
 
-# uv from its official distroless image — no pip bootstrap, version pinned by the tag.
-COPY --from=ghcr.io/astral-sh/uv:0.11.23 /uv /uvx /usr/local/bin/
+# uv, pinned. Installed from PyPI rather than copied from ghcr.io/astral-sh/uv, because ghcr.io pulls
+# are denied in this build environment — see decision.md D-029.
+ARG UV_VERSION=0.11.23
+RUN pip install --no-cache-dir "uv==${UV_VERSION}"
 
 ENV UV_LINK_MODE=copy \
     UV_COMPILE_BYTECODE=1 \

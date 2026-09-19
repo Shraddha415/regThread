@@ -86,6 +86,33 @@ def db_current() -> None:
     command.current(_alembic_config(), verbose=True)
 
 
+@app.command("serve")
+def serve(
+    host: str | None = typer.Option(None, help="Override API_HOST."),
+    port: int | None = typer.Option(None, help="Override API_PORT."),
+    reload: bool = typer.Option(False, "--reload", help="Auto-reload on code changes (development)."),
+) -> None:
+    """Run the API and UI (§7)."""
+    import uvicorn
+
+    settings = get_settings()
+    uvicorn.run(
+        "regthreads.api.app:app",
+        host=host or settings.api_host,
+        port=port or settings.api_port,
+        reload=reload,
+        log_config=None,  # structlog owns logging (§NFR-6)
+    )
+
+
+@app.command("scheduler")
+def scheduler() -> None:
+    """Run the APScheduler process (§2.4)."""
+    from regthreads import scheduler as scheduler_module
+
+    scheduler_module.run()
+
+
 @app.command("version")
 def version() -> None:
     """Print the package version."""

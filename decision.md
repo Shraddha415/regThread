@@ -339,3 +339,55 @@ the imported `text()` function — mypy caught it as *"Mapped[str | None] not ca
 **Why.** §3 specifies `real` — 4-byte single precision. `Float` would map to `double precision` and
 report a type mismatch against the live schema. Confidences are 0–1 with two significant digits; single
 precision is what the document asked for and what the database has.
+
+### 2026-09-19 21:40 IST — D-028 · spec · `/health` treats a never-run pipeline as healthy, and `pipeline.tick` names the key
+
+**What.** `GET /health` returns `200 {"status":"ok","db":"ok","last_pipeline_tick": null}` when no
+pipeline tick has ever run, `503` when the database is unreachable, and `503 {"status":"stale", …}` when
+a tick exists and is older than 60 minutes. The `pipeline_state` key is `pipeline.tick`, declared as a
+constant in `db/repo/pipeline_state.py`.
+
+**Why.** Resolves findings F02, F03 and F27. §7 specifies *"503 when DB unreachable or last tick > 60
+min ago"* but never says what happens before the first tick, and §2.2 names only `link.watermark` and
+`embed.watermark`, so nothing said where `last_pipeline_tick` comes from. On a fresh install the
+scheduler has no jobs (they are Phase 1), so a literal reading makes Phase 0's own Definition of Done —
+*"`docker compose up` → /health 200"* — unreachable. A never-run pipeline is a different state from a
+stalled one, so it is reported as healthy with a `null` timestamp. The `/health` vs `/health/ready`
+split that finding F03 suggested was **not** adopted: its own verifier judged that a §7 redesign was not
+justified by the evidence, and one endpoint matching §7 is the smaller change.
+**Verified:** `docker compose up` → `curl localhost:8000/health` → `200
+{"status":"ok","db":"ok","last_pipeline_tick":null}`.
+
+### 2026-09-19 21:40 IST — D-029 · setup · The image installs uv from PyPI instead of copying it from ghcr.io
+
+**What.** `Dockerfile` runs `pip install --no-cache-dir "uv==${UV_VERSION}"` with
+`ARG UV_VERSION=0.11.23`, replacing `COPY --from=ghcr.io/astral-sh/uv:0.11.23`.
+
+**Why.** Forced, not preferred. `docker pull ghcr.io/astral-sh/uv:0.11.23` fails on this machine with
+*"error from registry: denied"* — the token endpoint answers 200 but the pull is refused, so a registry
+policy blocks ghcr.io here while Docker Hub works. Installing from PyPI keeps the version pinned and
+costs one pip layer. If ghcr becomes reachable, the `COPY --from` form is slightly leaner and can be
+restored.
+
+### 2026-09-19 21:40 IST — D-030 · impl · The scheduler process starts with zero jobs in Phase 0
+
+**What.** `scheduler.py` builds a `BlockingScheduler` with `timezone=settings.tz` and job defaults
+`coalesce=True`, `max_instances=1`, `misfire_grace_time=300`, and registers no jobs.
+
+**Why.** `docker-compose.yml` runs a `scheduler` service from Phase 0, and §12 does not create
+`scheduler.py` until Phase 1 (finding F02). Rather than leave the service pointing at a module that does
+not exist, it starts empty: that proves the container, settings, timezone and database wiring before any
+job depends on them, and Phase 1 adds §2.4's jobs to an already-working process. `coalesce=True` matters
+before the first job exists because it is the behaviour that stops a restart after downtime from firing
+every missed run at once. **Verified:** the container logs
+`scheduler.starting jobs=0 timezone=Asia/Kolkata`.
+
+### 2026-09-19 21:40 IST — D-031 · defer · Starlette's `TestClient` deprecation warning is left alone
+
+**What.** The suite emits *"Using `httpx` with `starlette.testclient` is deprecated; install `httpx2`
+instead."* No change made.
+
+**Why.** §1.1 specifies `httpx[http2]`, and the application itself uses httpx for every outbound fetch
+through `PoliteClient`. Adding `httpx2` to satisfy a test-only deprecation would mean two HTTP client
+libraries in the lockfile for no behavioural gain. Recorded so it is a known warning rather than a
+mystery; revisit if Starlette actually drops httpx support.
