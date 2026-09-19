@@ -126,3 +126,69 @@ will `import pymupdf`.
 **Why.** Naming only; no design change, so no ADR. Recorded so Phase 2 does not copy the `fitz` spelling
 out of the documents and inherit a deprecation warning that `filterwarnings = ["error::..."]` would
 later turn into a test failure.
+
+### 2026-09-19 16:55 IST — D-011 · impl · Operationally required settings default to empty and are enforced at point of use
+
+**What.** §9 describes `settings.py` as *"validates env at import"*. `CONTACT_EMAIL`, `API_KEY` and
+`LLM_MODEL` are nevertheless declared with empty defaults. Each has a `require_*()` accessor that raises
+`ConfigError` with an actionable message at the moment the value is actually needed — `PoliteClient`
+construction, the write-endpoint dependency, and the LLM client respectively.
+
+**Why.** Hard-required fields would make `regthreads --help`, `ruff`, `mypy` and the entire unit suite
+fail in a bare checkout, and would make Phase 0 impossible: `LLM_MODEL` *cannot* be known before
+`llm probe` resolves Appendix A V12/V16, which is itself a Phase 0 task. Deferring the check to the
+boundary keeps the fail-fast behaviour where it matters (no source is ever fetched without a contact
+address) without making an unconfigured checkout unusable. Type-level validators — the provider prefix,
+the Vertex project/region pair, budget floors, price-override pairing — still run eagerly at
+construction, which is what §13.3 actually enumerates.
+
+### 2026-09-19 16:55 IST — D-012 · impl · `GOOGLE_APPLICATION_CREDENTIALS` is not a `Settings` field; `load_dotenv_into_environ()` bridges host runs
+
+**What.** `Settings` declares `VERTEXAI_PROJECT` and `VERTEXAI_LOCATION` (presence-checked only, never
+read back) but deliberately has **no** `google_application_credentials` field. A separate helper,
+`settings.load_dotenv_into_environ()`, copies `.env` into `os.environ` without inspecting any value, and
+is called once from each entrypoint (CLI, API, scheduler).
+
+**Why.** §5.6 and §13.4-7: LiteLLM authenticates by reading those variables from the **process
+environment** itself, and application code must never touch them. Inside Compose that happens through
+`env_file:`. On the host, however, pydantic-settings parses `.env` into the `Settings` *object* and never
+exports anything, so `uv run regthreads llm probe` would run with no Vertex credentials visible to
+LiteLLM and fail with a confusing auth error. The helper closes that gap using `python-dotenv`, which is
+already a pydantic-settings dependency, so no package is added. It is a bootstrap step, not credential
+handling: existing environment variables always win, and the function never looks at a value.
+The alternative — telling the owner to remember `uv run --env-file .env …` — was rejected because it
+fails silently and contradicts the command list in `CLAUDE.md`.
+
+### 2026-09-19 16:55 IST — D-013 · spec · `.env.example` ships `LLM_MODEL` and `VERTEXAI_LOCATION` **blank**
+
+**What.** §13.2's template contains `LLM_MODEL=vertex_ai/claude-haiku-4-5@20251001` and
+`VERTEXAI_LOCATION=us-east5`, both annotated VERIFY. The shipped `.env.example` leaves both empty and
+explains in a comment how to resolve them.
+
+**Why.** §13.4-11: *"A URL, selector or field name marked VERIFY is not hardcoded until `probe` has
+recorded a PASS in `docs/source-notes.md`."* A template value is hardcoding by another name — the owner
+copies the file and inherits the guess. A model id that is not enabled in this project's Model Garden,
+or is not served in that region, fails at the first real call with an opaque 404. Empty plus a pointer to
+`regthreads llm probe --model <candidate>` cannot silently be wrong.
+
+### 2026-09-19 16:55 IST — D-014 · impl · `.env.example` defaults `DATABASE_URL` to `localhost`, Compose overrides it
+
+**What.** §13.2 ships the container URL (`@postgres:5432`) active with the host URL commented out. That
+is inverted here: the template is `@localhost:5432`, and `docker-compose.yml` sets `DATABASE_URL`
+explicitly in the `api` and `scheduler` service environments.
+
+**Why.** `.env` is read by the **host** CLI, and §13.1's own bootstrap sequence runs
+`uv run regthreads db upgrade`, `sources sync`, `sources probe` and `llm probe` from the host. With the
+container URL active, every one of those commands fails to resolve the hostname `postgres`. Putting the
+container value where it belongs — in the Compose service definition — makes both paths correct without
+the owner editing a line back and forth.
+
+### 2026-09-19 16:55 IST — D-015 · impl · Every comment in `.env.example` is on its own line
+
+**What.** No trailing `# …` comments after a variable assignment.
+
+**Why.** Found by actually parsing the file: python-dotenv treats everything after `KEY=` as the value,
+so `CONTACT_EMAIL=                # OWNER — ...` yields the comment text as the email address. The first
+draft failed `Settings` validation on five fields for exactly this reason. A test
+(`test_env_example_parses_as_shipped`) now loads the shipped template through `Settings` so the file can
+never rot into something that does not parse.
