@@ -192,3 +192,57 @@ so `CONTACT_EMAIL=                # OWNER — ...` yields the comment text as th
 draft failed `Settings` validation on five fields for exactly this reason. A test
 (`test_env_example_parses_as_shipped`) now loads the shipped template through `Settings` so the file can
 never rot into something that does not parse.
+
+### 2026-09-19 20:30 IST — D-016 · spec · Specification audit run before implementation; findings recorded in `docs/spec-findings.md`
+
+**What.** Ten independent readers audited `docs/BLUEPRINT.md` and `docs/SYSTEM_DESIGN.md` — one per
+dimension (the §3 DDL as executable SQL, the §5.6 LLM layer against the *installed* LiteLLM, Phase-0
+executability, the §13.4 invariants, adapters and YAML, extraction rules, linking/threads,
+API/digest/health, the dependency stack, scope/sequencing) — and every claim was then handed to a
+separate adversarial verifier instructed to refute it. **89 findings survived** (7 CONFIRMED,
+82 PARTIAL); 17 were rejected as non-defects; 43 verifications could not complete and are listed
+unverified in Appendix B of that file.
+
+**Why.** `CLAUDE.md` requires the design to be implemented *as written* and the §13.4 invariants not to
+be broken, so a contradiction inside the specification is not something to discover in Phase 3 — it is
+something to find before the first table is created. Auditing with independent readers and an
+adversarial verification pass keeps the list honest: a "contradiction" that dissolves on reading 30
+lines of context is worse than useless, because it invites a change to a document that was already
+right. Nothing in `docs/spec-findings.md` changes the specification; it is the input to `decision.md`
+entries and, where a design decision genuinely moves, to an ADR.
+
+### 2026-09-19 20:30 IST — D-017 · impl · Postgres publishes on `127.0.0.1:5432` only
+
+**What.** `docker-compose.yml` maps `"127.0.0.1:5432:5432"`. §9's compose description lists no ports at
+all, and §10 checks off *"port not published outside the Compose network"*.
+
+**Why.** Resolves finding F01/F04 (CONFIRMED). §13.1's own bootstrap runs `db upgrade`, `sources sync`,
+`sources probe --all` and `pytest -q` **from the host**, and §13.5 wants a transactional test database —
+none of which can reach a port that is not published. Binding to the loopback interface satisfies what
+§10 is actually protecting against ("no remote access"): the port is unreachable from anything but this
+machine. The alternative, running every CLI command inside a container, contradicts the command list in
+`CLAUDE.md` and makes the edit-run loop painful.
+
+### 2026-09-19 20:30 IST — D-018 · impl · `.env` is optional to Compose, and `secrets/` is mounted as a directory
+
+**What.** Both service definitions use the long `env_file:` form with `required: false`.
+`docker-compose.yml` mounts `./secrets:/run/secrets:ro` — the whole directory — rather than §9's
+`./secrets/gcp-sa.json:/run/secrets/gcp-sa.json:ro`.
+
+**Why.** Two footguns, both hit in practice. `docker compose config` fails outright in a fresh checkout
+if `.env` is declared and missing, which breaks CI validation and the first `docker compose up`. And
+bind-mounting a *file* that does not exist yet makes Docker silently create a **directory** at the
+source path, after which LiteLLM reports that the credentials path is not a file — a confusing failure
+for the exact step (`llm probe`) that is already the most likely to fail. Mounting the directory makes a
+missing key behave like a missing key. `secrets/README.md` records this.
+
+### 2026-09-19 20:30 IST — D-019 · impl · Image pins `uv` by tag and installs dependencies in a separate layer
+
+**What.** `Dockerfile` copies uv from `ghcr.io/astral-sh/uv:0.11.23`, runs `uv sync --frozen --no-dev
+--no-install-project` before the source is copied, then `uv sync --frozen --no-dev` after.
+
+**Why.** `--frozen` makes the image fail loudly if `uv.lock` and `pyproject.toml` have drifted, rather
+than silently resolving something different from what was tested. Splitting the dependency install from
+the project install means a source edit rebuilds one small layer instead of re-downloading PyMuPDF,
+fastembed and LiteLLM. Pinning uv by tag keeps the builder itself reproducible. `--no-dev` keeps pytest,
+ruff and mypy out of the runtime image.

@@ -1,0 +1,77 @@
+# BLUEPRINT §9 / §13.1. Three services: postgres, api, scheduler.
+#
+#   docker compose up -d postgres     # database only (Phase 0 bootstrap)
+#   docker compose up -d              # everything
+
+services:
+  postgres:
+    # Appendix A V14, verified on Docker Hub 2026-09-19 — see docs/source-notes.md.
+    image: pgvector/pgvector:0.8.6-pg16-bookworm
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-regthreads}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-regthreads}
+      POSTGRES_DB: ${POSTGRES_DB:-regthreads}
+    ports:
+      # §10 keeps the database off the network; 127.0.0.1 publishes it to the host only, which is what
+      # §13.1's host-side `uv run regthreads db upgrade` needs.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-regthreads} -d ${POSTGRES_DB:-regthreads}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build: .
+    command: ["serve"]
+    env_file:
+      # Optional so `docker compose config` works in a fresh checkout before .env is created.
+      - path: .env
+        required: false
+    environment:
+      # Inside the Compose network the database is the service name, not localhost.
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-regthreads}:${POSTGRES_PASSWORD:-regthreads}@postgres:5432/${POSTGRES_DB:-regthreads}
+      DATA_DIR: /app/data
+      # §10: LiteLLM reads this path; the key itself is mounted read-only and never baked into the image.
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/gcp-sa.json
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - ./data:/app/data
+      - ./secrets:/run/secrets:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  scheduler:
+    build: .
+    command: ["scheduler"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-regthreads}:${POSTGRES_PASSWORD:-regthreads}@postgres:5432/${POSTGRES_DB:-regthreads}
+      DATA_DIR: /app/data
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/gcp-sa.json
+      # §2.4: every cron expression in the schedule is written in IST.
+      TZ: Asia/Kolkata
+    volumes:
+      - ./data:/app/data
+      - ./secrets:/run/secrets:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
