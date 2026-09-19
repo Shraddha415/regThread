@@ -9,6 +9,8 @@ The spec is two documents with a shared section numbering (`§N` means the same 
 - `docs/SYSTEM_DESIGN.md` — **how the system works** (§2–§8): architecture and pipeline stages (§2), full Postgres DDL (§3), source adapters and `config/*.yaml` (§4), extraction rules + LLM schema/prompt/merge/budget (§5), linking and thread algorithm (§6), API contract (§7), digest/health/alerts (§8). Read the relevant section before touching that part of the code.
 - `docs/BLUEPRINT.md` — **what to build and in what order**: requirements (§0), stack (§1), directory layout (§9), security (§10), evaluation (§11), phased roadmap with Definitions of Done (§12), bootstrap (§13), VERIFY register (Appendix A).
 - `docs/source-notes.md` — what the probe found for every VERIFY item. Check it before touching an adapter.
+- `docs/spec-findings.md` — 89 verified defects found by auditing the two documents before implementation began (contradictions, ambiguities, owner-blocked items), each with quoted evidence and a verdict. Check the relevant phase before building it.
+- `decision.md` — every decision taken while building, dated, with its reasoning. `learn.md` — background reading.
 
 If this file and either document disagree, the documents win — fix this file. If the two documents disagree, the system design wins on design, the blueprint wins on scope and sequencing; record the fix in `docs/adr/`.
 
@@ -19,7 +21,7 @@ If this file and either document disagree, the documents win — fix this file. 
 - Anything marked **VERIFY** in either document is confirmed with `uv run regthreads sources probe <key>` (or the docs links in Appendix A) and recorded in `docs/source-notes.md` before it is hardcoded. Never guess URLs, CSS selectors, JSON field names, scrip codes, model ids or prices.
 - Follow the §13.4 invariants (summarized below). If a task seems to require breaking one, stop and propose an ADR in `docs/adr/` instead.
 - Every regex/rule change ships with table-driven tests in `tests/unit/`. Every new adapter ships with fixtures in `tests/fixtures/<source_key>/`.
-- LLM code paths go through `extract/llm/client.py` (LiteLLM) and `extract/llm/budget.py` only. Never import `litellm` or any provider SDK elsewhere; never read `GOOGLE_APPLICATION_CREDENTIALS`/`VERTEXAI_*` in app code — LiteLLM does. Request JSON-schema output where the provider supports it and validate with Pydantic always (§5.6).
+- Only `extract/llm/client.py`, `extract/llm/caps.py` and the optional batch backends in `extract/llm/batch.py` may import `litellm` or any provider SDK (§13.4-7); `budget.py` gets model prices through `caps.py`, never by importing litellm itself. Application code may declare and validate the *presence* of `VERTEXAI_PROJECT`/`VERTEXAI_LOCATION` in `settings.py`, but must never open the service-account key file, never hold `GOOGLE_APPLICATION_CREDENTIALS` as a setting, and never pass `vertex_project`/`vertex_location`/`vertex_credentials` into `completion()` — LiteLLM reads all of that from the environment itself (§5.6). Request JSON-schema output where the provider supports it and validate with Pydantic always (§5.6).
 - Run `uv run ruff check . && uv run mypy src && uv run pytest -q` before declaring any task done.
 - Keep commits small and phase-scoped. Message format: `P<phase> §<section>: <what>`.
 
@@ -31,11 +33,11 @@ If this file and either document disagree, the documents win — fix this file. 
 4. Identity fields (`reference_number`, `reference_aliases`, `dedup_key`, `content_hash`) are set only by rules/driver, never from LLM output.
 5. Retention is enforced in `parse/runner.py`: `excerpt` sources never persist bodies or `storage_path`.
 6. Threads root only on fact sources; non-fact events, `similar` edges and master-document `supersedes` edges never merge threads.
-7. Every LLM call passes `budget.check()`, is logged in `llm_calls`, and goes through LiteLLM in `extract/llm/client.py` — no provider SDK imports anywhere else.
+7. Every *pipeline* LLM call passes `budget.check()`, is logged in `llm_calls`, and goes through LiteLLM in `extract/llm/client.py`. `litellm` and provider SDKs are importable only in `extract/llm/{client,caps,batch}.py`. (`regthreads llm probe` is a diagnostic: it is not budgeted and writes no `llm_calls` row — see `decision.md`.)
 8. Every pipeline stage is idempotent — running it twice creates no new rows.
 9. No network in `tests/unit`; live checks are opt-in under `tests/e2e` with `-m live`.
 10. Timestamps are stored UTC and rendered IST; source dates are parsed as `Asia/Kolkata`.
-11. VERIFY markers are resolved by the probe, not by assumption.
+11. VERIFY markers are resolved by the probe **or by the source linked in Appendix A** — never by assumption — and the outcome is recorded in `docs/source-notes.md` before the value is hardcoded. Six rows need a human rather than the probe: V8 (BSE Terms of Use), V9 (scrip codes), V12/V16 (`llm probe` + the GCP console), V14 (Docker Hub) and V15 (RBI holidays).
 
 ## Common commands
 
