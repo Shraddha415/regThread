@@ -6,8 +6,10 @@ a scheduled run are the same code path (§2.3). Commands are added as their phas
 
 from __future__ import annotations
 
+import datetime as dt
 from pathlib import Path
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
 
 import typer
 
@@ -42,24 +44,28 @@ def main(
     configure_logging(get_settings().log_level, json_output=json_logs)
 
 
-def _alembic_config() -> Config:
-    """Locate alembic.ini.
+def _repo_root() -> Path:
+    """The directory holding alembic.ini.
 
-    Searched from the current directory upwards, so the CLI works from anywhere in the tree and from
-    ``/app`` in the container. Imported lazily because Alembic is slow to import and most commands do
-    not need it.
+    Searched from the current directory upwards, then from the installed package, so the CLI works from
+    anywhere in the tree and from ``/app`` inside the container.
     """
-    from alembic.config import Config
-
     for base in (Path.cwd(), *Path.cwd().parents, Path(__file__).resolve().parents[2]):
-        candidate = base / "alembic.ini"
-        if candidate.is_file():
-            cfg = Config(str(candidate))
-            cfg.set_main_option("script_location", str(candidate.parent / "alembic"))
-            return cfg
+        if (base / "alembic.ini").is_file():
+            return base
     raise typer.BadParameter(
         "alembic.ini not found. Run this from the repository root, or from /app inside the container."
     )
+
+
+def _alembic_config() -> Config:
+    """Alembic configuration. Imported lazily: Alembic is slow and most commands do not need it."""
+    from alembic.config import Config
+
+    root = _repo_root()
+    cfg = Config(str(root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(root / "alembic"))
+    return cfg
 
 
 @db_app.command("upgrade")
@@ -119,6 +125,74 @@ def sources_sync(
         companies=report.companies.total,
         entity_types=report.entity_types.total,
     )
+
+
+@sources_app.command("probe")
+def sources_probe(
+    key: str | None = typer.Argument(None, help="One source key. Omit with --all to probe every source."),
+    probe_all: bool = typer.Option(False, "--all", help="Probe every enabled source."),
+    include_disabled: bool = typer.Option(
+        False, "--include-disabled", help="Also probe sources marked enabled: false in config."
+    ),
+    write_notes: bool = typer.Option(
+        False, "--write-notes", help="Append the result to docs/source-notes.md (§13.4-11)."
+    ),
+    fixtures_dir: Path | None = typer.Option(None, help="Where to save fixtures (default tests/fixtures)."),
+) -> None:
+    """Fetch each source URL, report what came back, and save fixtures (§12 Phase 0).
+
+    Resolves the Appendix A rows that are source facts. Rows needing a human, or `llm probe`, are listed
+    as UNKNOWN at the end of the report rather than silently omitted.
+    """
+    from regthreads.config_loader import ConfigError, load_config
+    from regthreads.fetch.http import PoliteClient
+    from regthreads.fetch.probe import probe_source, render_notes_block, render_summary
+
+    if not key and not probe_all:
+        raise typer.BadParameter("give a source key, or --all")
+
+    settings = get_settings()
+    try:
+        contact = settings.require_contact_email()
+    except Exception as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+
+    try:
+        bundle = load_config()
+    except ConfigError as exc:
+        typer.secho(f"config invalid: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+
+    if key:
+        selected = [s for s in bundle.sources if s.key == key]
+        if not selected:
+            raise typer.BadParameter(f"no source named {key!r}")
+    else:
+        selected = [s for s in bundle.sources if s.enabled or include_disabled]
+
+    root = _repo_root()
+    target = fixtures_dir or (root / "tests" / "fixtures")
+
+    results = []
+    with PoliteClient(contact_email=contact, repo_url=settings.repo_url) as client:
+        for source in selected:
+            results.append(probe_source(client, source, target))
+
+    typer.echo(render_summary(results))
+
+    if write_notes:
+        notes = root / "docs" / "source-notes.md"
+        if not notes.is_file():
+            typer.secho(f"{notes} does not exist; not creating it", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2)
+        stamp = dt.datetime.now(ZoneInfo(settings.tz)).strftime("%Y-%m-%d %H:%M %Z")
+        with notes.open("a", encoding="utf-8") as fh:
+            fh.write(render_notes_block(results, stamp))
+        typer.echo(f"appended to {notes}")
+
+    if any(r.verdict == "FAIL" for r in results):
+        raise typer.Exit(code=1)
 
 
 @app.command("serve")

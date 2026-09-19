@@ -582,3 +582,47 @@ block the very documents the adapters need — RBI PDFs live on `rbidocs.rbi.org
 the lists empty means Phase 1 can populate them per source from what the probe actually observes,
 instead of guessing hostnames today. Checking *after* redirects is the part that matters: an open
 redirect on a regulator's site is the realistic attack, not a bad URL in our own config.
+
+### 2026-09-19 23:30 IST — D-047 · impl · The probe reports; it never decides, and never degrades a source
+
+**What.** `probe_source()` calls `PoliteClient.get()` **without** a `source_key`, catches every
+`FetchError`, and returns a `ProbeResult` with a verdict. A dead source produces a FAIL row, not an
+exception, so one broken source cannot stop a `--all` run (§NFR-5).
+
+**Why.** Omitting `source_key` keeps the circuit breaker out of it: a probe exists to *tell you* a
+source is failing, and tripping the breaker would then make the next real fetch skip that source for six
+hours because of a diagnostic. A test asserts six consecutive probe failures leave the breaker map
+empty.
+
+### 2026-09-19 23:30 IST — D-048 · impl · HTTP 200 with zero selector hits is a FAIL
+
+**What.** For an `html_list` source with a configured `item_selector` or `table_selector`, the probe
+counts matches. Zero matches is a FAIL even when the page returned 200.
+
+**Why.** The VERIFY markers on the RBI index and the NPCI product pages are about *selectors*, not
+reachability. A site redesign returns a perfectly healthy 200 and silently matches nothing — which, in
+the real pipeline, looks exactly like "no new circulars this week". That is the failure this project
+exists to avoid, so the probe treats it as a failure and the exit code is non-zero.
+
+### 2026-09-19 23:30 IST — D-049 · impl · `docs/source-notes.md` is only written under `--write-notes`
+
+**What.** The probe always prints to stdout. `--write-notes` appends one dated Markdown block, and
+refuses if the file does not already exist.
+
+**Why.** Finding F13. §5.6 says the probe *"writes the result to `docs/source-notes.md`"* with no
+contract — append or overwrite, what format, resolved from which directory — while BLUEPRINT treats the
+same file as an operator-maintained "living document" that a human also writes BSE's Terms-of-Use
+decision into. An application command that silently rewrites a tracked document is the wrong default;
+opt-in append, refusing to create the file, keeps the human the owner of it.
+
+### 2026-09-19 23:30 IST — D-050 · impl · The probe names the Appendix A rows it cannot resolve
+
+**What.** `UNRESOLVABLE_BY_THIS_COMMAND` lists V8 (the legal half), V9, V12, V13, V14, V15 and V16 with
+the reason and the right mechanism for each, and `render_summary()` always prints them. A test asserts
+every source key in `config/sources.yaml` maps to an Appendix A row.
+
+**Why.** Finding F15: §12 says the probe should *"print every VERIFY item as PASS/FAIL/UNKNOWN"*, but
+the V-ids exist only in a Markdown table, so there is no register to enumerate, and six rows are not
+source facts at all. Printing them as UNKNOWN with their actual resolution method means a clean
+`sources probe --all` can never be mistaken for "every VERIFY row is resolved" — which is exactly what
+the Phase 0 Definition of Done turns on.
