@@ -1,0 +1,57 @@
+entity_types:
+  # RBI — banks
+  - {code: RE_ALL,          regulator: RBI,  label: "All regulated entities",            aliases: ["all regulated entities", "regulated entities", "all res", "res"]}
+  - {code: SCB,             regulator: RBI,  label: "Scheduled Commercial Banks",        aliases: ["scheduled commercial banks", "all scheduled commercial banks", "all commercial banks", "commercial banks"]}
+  - {code: PAYMENTS_BANK,   regulator: RBI,  label: "Payments Banks",                    aliases: ["payments banks", "payment banks"], parent_code: SCB}
+  - {code: SFB,             regulator: RBI,  label: "Small Finance Banks",               aliases: ["small finance banks"], parent_code: SCB}
+  - {code: RRB,             regulator: RBI,  label: "Regional Rural Banks",              aliases: ["regional rural banks", "rrbs"], parent_code: SCB}
+  - {code: LAB,             regulator: RBI,  label: "Local Area Banks",                  aliases: ["local area banks", "labs"], parent_code: SCB}
+  - {code: UCB,             regulator: RBI,  label: "Primary (Urban) Co-operative Banks", aliases: ["primary (urban) co-operative banks", "urban co-operative banks", "ucbs"]}
+  - {code: STCB_DCCB,       regulator: RBI,  label: "State and District Central Co-operative Banks", aliases: ["state co-operative banks", "district central co-operative banks", "stcbs", "dccbs"]}
+  - {code: AD_BANK,         regulator: RBI,  label: "Authorised Dealer Category-I banks", aliases: ["authorised dealer category-i banks", "authorised dealer category - i banks", "ad category-i banks", "authorised banks", "authorised persons"]}
+  # RBI — non-banks (lending)
+  - {code: NBFC,            regulator: RBI,  label: "Non-Banking Financial Companies",   aliases: ["non-banking financial companies", "nbfcs", "all nbfcs", "non banking financial companies"]}
+  - {code: NBFC_MFI,        regulator: RBI,  label: "NBFC-MFIs",                         aliases: ["nbfc-mfis", "microfinance institutions"], parent_code: NBFC}
+  - {code: NBFC_P2P,        regulator: RBI,  label: "NBFC-P2P lending platforms",        aliases: ["nbfc-p2p", "peer to peer lending platforms", "p2p lending platforms"], parent_code: NBFC}
+  - {code: NBFC_AA,         regulator: RBI,  label: "NBFC-Account Aggregators",          aliases: ["nbfc-account aggregator", "account aggregators", "nbfc-aa"], parent_code: NBFC}
+  - {code: HFC,             regulator: RBI,  label: "Housing Finance Companies",         aliases: ["housing finance companies", "hfcs"]}
+  - {code: ARC,             regulator: RBI,  label: "Asset Reconstruction Companies",    aliases: ["asset reconstruction companies", "arcs"]}
+  - {code: CIC,             regulator: RBI,  label: "Credit Information Companies",      aliases: ["credit information companies", "cics", "credit bureaus"]}
+  - {code: LSP,             regulator: RBI,  label: "Lending Service Providers",         aliases: ["lending service providers", "lsps"]}
+  # RBI — payments
+  - {code: PSO,             regulator: RBI,  label: "Payment System Operators",          aliases: ["payment system operators", "authorised payment system operators", "psos", "payment system providers", "payment system participants"]}
+  - {code: PA,              regulator: RBI,  label: "Payment Aggregators",               aliases: ["payment aggregators", "pas", "payment aggregator", "pa-cb", "pa-p", "payment aggregators - cross border"], parent_code: PSO}
+  - {code: PG,              regulator: RBI,  label: "Payment Gateways",                  aliases: ["payment gateways", "pgs"]}
+  - {code: PPI_ISSUER,      regulator: RBI,  label: "Prepaid Payment Instrument Issuers", aliases: ["prepaid payment instrument issuers", "ppi issuers", "authorised non-bank ppi issuers", "ppi"], parent_code: PSO}
+  - {code: CARD_NETWORK,    regulator: RBI,  label: "Card Networks",                     aliases: ["card networks", "authorised card payment networks", "card payment networks"], parent_code: PSO}
+  - {code: CARD_ISSUER,     regulator: RBI,  label: "Card issuers",                      aliases: ["card issuers", "card-issuers", "credit card issuers", "card issuing banks"]}
+  - {code: ATM_WLAO,        regulator: RBI,  label: "White Label ATM Operators",         aliases: ["white label atm operators", "wlaos"], parent_code: PSO}
+  - {code: BBPS_OU,         regulator: RBI,  label: "Bharat Bill Payment Operating Units", aliases: ["bharat bill payment operating units", "bbpous", "bbpou"], parent_code: PSO}
+  - {code: TREDS,           regulator: RBI,  label: "TReDS platform operators",          aliases: ["treds", "trade receivables discounting system"], parent_code: PSO}
+  # NPCI membership roles
+  - {code: PSP_BANK,        regulator: NPCI, label: "UPI PSP banks",                     aliases: ["psp banks", "payment service provider banks", "psps"]}
+  - {code: TPAP,            regulator: NPCI, label: "Third-Party Application Providers", aliases: ["third party application providers", "third party app providers", "tpaps", "tpap"]}
+  - {code: UPI_ISSUER_BANK, regulator: NPCI, label: "UPI issuer banks",                  aliases: ["issuer banks", "issuing banks", "remitter banks"]}
+  - {code: UPI_ACQUIRER,    regulator: NPCI, label: "UPI acquiring banks / merchant acquirers", aliases: ["acquiring banks", "acquirers", "beneficiary banks", "merchant acquirers"]}
+  - {code: RUPAY_ISSUER,    regulator: NPCI, label: "RuPay issuing members",             aliases: ["rupay issuers", "issuing members"]}
+  - {code: RUPAY_ACQUIRER,  regulator: NPCI, label: "RuPay acquiring members",           aliases: ["rupay acquirers", "acquiring members"]}
+  - {code: IMPS_MEMBER,     regulator: NPCI, label: "IMPS members",                      aliases: ["imps members"]}
+  - {code: NACH_SPONSOR_BANK, regulator: NPCI, label: "NACH sponsor banks",              aliases: ["sponsor banks"]}
+  - {code: NACH_DESTINATION_BANK, regulator: NPCI, label: "NACH destination banks",      aliases: ["destination banks"]}
+  - {code: NACH_CORPORATE,  regulator: NPCI, label: "NACH corporate users",              aliases: ["corporate users", "corporates"]}
+  - {code: AEPS_MEMBER,     regulator: NPCI, label: "AePS members",                      aliases: ["aeps members"]}
+  - {code: NETC_MEMBER,     regulator: NPCI, label: "NETC members",                      aliases: ["netc members"]}
+  # SEBI intermediaries
+  - {code: STOCK_BROKER,    regulator: SEBI, label: "Stock brokers",                     aliases: ["stock brokers", "trading members", "all stock brokers"]}
+  - {code: STOCK_EXCHANGE,  regulator: SEBI, label: "Recognised stock exchanges",        aliases: ["recognised stock exchanges", "stock exchanges", "miis", "market infrastructure institutions"]}
+  - {code: CLEARING_CORP,   regulator: SEBI, label: "Clearing corporations",             aliases: ["clearing corporations"]}
+  - {code: DEPOSITORY,      regulator: SEBI, label: "Depositories",                      aliases: ["depositories", "nsdl", "cdsl"]}
+  - {code: DP,              regulator: SEBI, label: "Depository participants",           aliases: ["depository participants", "dps"]}
+  - {code: MF_AMC,          regulator: SEBI, label: "Mutual funds / AMCs",               aliases: ["mutual funds", "asset management companies", "amcs"]}
+  - {code: RTA,             regulator: SEBI, label: "Registrars to an issue and share transfer agents", aliases: ["registrars to an issue", "share transfer agents", "rtas"]}
+  - {code: KRA,             regulator: SEBI, label: "KYC Registration Agencies",         aliases: ["kyc registration agencies", "kras"]}
+  - {code: IA,              regulator: SEBI, label: "Investment advisers",               aliases: ["investment advisers", "investment advisors", "ias"]}
+  - {code: RA,              regulator: SEBI, label: "Research analysts",                 aliases: ["research analysts"]}
+  - {code: OBPP,            regulator: SEBI, label: "Online bond platform providers",    aliases: ["online bond platform providers", "obpps"]}
+  - {code: PORTFOLIO_MANAGER, regulator: SEBI, label: "Portfolio managers",              aliases: ["portfolio managers"]}
+  - {code: AIF,             regulator: SEBI, label: "Alternative investment funds",      aliases: ["alternative investment funds", "aifs"]}

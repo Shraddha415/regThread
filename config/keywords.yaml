@@ -1,0 +1,48 @@
+# Scoring: score_v = sum(weights of matched terms for vertical v) capped at 1.0. A term matches on
+# word boundaries, case-insensitive, over title + first 4,000 chars of text (+ meant_for/department for RBI).
+# verticals = {v : score_v >= 0.4}; if empty → ['other']. relevance_score = max(score_v).
+# Negative terms subtract from ALL verticals. Department hints are additive.
+payments:
+  high:   ["upi", "unified payments interface", "prepaid payment instrument", "ppi", "payment aggregator", "payment gateway",
+           "card network", "tokenisation", "tokenization", "card-on-file", "bharat bill", "bbps", "imps", "nach", "e-mandate",
+           "aeps", "netc", "fastag", "rupay", "payment system operator", "pss act", "payment and settlement systems act",
+           "merchant discount rate", "mdr", "interchange", "cross-border payment", "pa-cb", "cbdc", "e-rupee", "digital rupee",
+           "payments bank", "white label atm", "qr code", "recurring transaction", "additional factor of authentication"]
+  medium: ["credit card", "debit card", "wallet", "merchant", "payment", "settlement", "rtgs", "neft", "remittance",
+           "chargeback", "dispute", "fraud", "otp", "authentication", "kyc", "video kyc", "aadhaar", "account aggregator"]
+  weights: {high: 0.5, medium: 0.2}
+lending:
+  high:   ["digital lending", "lending service provider", "lsp", "default loss guarantee", "fldg", "co-lending",
+           "nbfc", "non-banking financial company", "microfinance", "mfi", "p2p lending", "peer to peer", "credit information company",
+           "cic", "credit bureau", "key facts statement", "kfs", "penal charges", "penal interest", "buy now pay later", "bnpl",
+           "loan app", "recovery agent", "fair practices code", "housing finance", "gold loan", "securitisation", "arc",
+           "asset reconstruction", "scale based regulation", "sbr"]
+  medium: ["loan", "credit", "borrower", "interest rate", "npa", "provisioning", "unsecured", "personal loan", "underwriting",
+           "kyc", "account aggregator", "cersai", "priority sector"]
+  weights: {high: 0.5, medium: 0.2}
+negative:
+  terms:  ["foreign exchange management act", "fema", "a.p. (dir series)", "government securities", "treasury bills",
+           "auction", "ways and means advances", "state government", "currency management", "banknote", "coin",
+           "rbi bulletin", "speech", "memorial lecture", "bank holiday", "appointment of", "tender", "museum",
+           "external commercial borrowing", "liberalised remittance scheme"]
+  weight: -0.4
+department_hints:   # RBI index "Department" column
+  "Department of Payment and Settlement Systems": {payments: 0.5}
+  "Department of Regulation": {lending: 0.3, payments: 0.1}
+  "Department of Supervision": {lending: 0.2, payments: 0.2}
+  "Fintech Department": {payments: 0.4, lending: 0.4}
+  "Consumer Education and Protection Department": {payments: 0.2, lending: 0.2}
+  "Foreign Exchange Department": {payments: -0.3, lending: -0.3}
+  "Financial Markets Regulation Department": {payments: -0.3, lending: -0.3}
+applies_to_hints:
+  ad_bank_only: {payments: -0.5, lending: -0.5}     # applies_to == [AD_BANK] → forex, not fintech
+  any_of:
+    - {codes: [PA, PG, PPI_ISSUER, PSO, CARD_NETWORK, CARD_ISSUER, PSP_BANK, TPAP, BBPS_OU], scores: {payments: 0.4}}
+    - {codes: [NBFC, NBFC_MFI, NBFC_P2P, HFC, CIC, LSP, ARC], scores: {lending: 0.4}}
+sebi_gate:          # SEBI items must hit one of these to leave 'other'
+  terms: ["payment aggregator", "upi", "asba", "block mechanism", "online bond platform", "kyc", "kra", "account aggregator",
+          "algo", "api", "fintech", "digital", "e-kyc", "aadhaar", "margin trading", "mtf"]
+editorial_gate:     # editorial/community items must hit one of these to be stored at all
+  terms: ["rbi", "reserve bank", "npci", "sebi", "upi", "fintech", "nbfc", "payment aggregator", "ppi", "wallet",
+          "digital lending", "kyc", "circular", "master direction", "paytm", "phonepe", "razorpay", "mobikwik", "cred",
+          "pine labs", "groww", "zaggle", "juspay", "cashfree", "policybazaar"]

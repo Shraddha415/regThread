@@ -391,3 +391,58 @@ instead."* No change made.
 through `PoliteClient`. Adding `httpx2` to satisfy a test-only deprecation would mean two HTTP client
 libraries in the lockfile for no behavioural gain. Recorded so it is a known warning rather than a
 mystery; revisit if Starlette actually drops httpx support.
+
+### 2026-09-19 22:10 IST — D-032 · spec · The `defaults:` block is not reproduced in `config/sources.yaml`
+
+**What.** §4.4's sample opens with `defaults: {user_agent, domain_min_interval_s, request_timeout_s}`.
+The shipped file omits it; a comment at the top of the file records why. `PoliteClient` owns the
+User-Agent, the 30 s timeout and the 5 s default spacing, all from `settings.py`. Per-source overrides
+(Reddit's 2 s) stay in each source's `config` jsonb, exactly as §4.4 already has them.
+
+**Why.** Resolves finding F11. None of the three keys maps to a column of the `sources` table (§3.2), no
+merge rule is specified anywhere, and all three values are already stated normatively in §4.2 — so the
+block is orphaned config with three plausible and mutually incompatible implementations. The concrete
+hazard is the User-Agent: its value contains two un-interpolated placeholder tokens with no substitution
+rule defined in either document, so an implementer who reads §4.4 and not §4.2 ships a literal
+placeholder as the contact address to every regulator — on sites §4.3 explicitly warns will 403 an
+aggressive client. One owner for the value, in the module that sends the header.
+
+### 2026-09-19 22:10 IST — D-033 · impl · Every source with an unresolved VERIFY row ships `enabled: false`
+
+**What.** `bse_announcements` and `npci_netc` are added with `enabled: false`, joining `npci_bbps`,
+`editorial_moneycontrol` and `editorial_et`, which §4.4 already ships disabled. A test asserts it, and a
+second test asserts no *enabled* source still has a `REPLACE_WITH…` placeholder URL.
+
+**Why.** Findings F09, F16 and F25. `npci_netc` is fully specified in §4.3 ("enabled: false in v1") but
+missing from the §4.4 sample; copying it in is the editorial fix. `bse_announcements` had no `enabled:`
+key at all, so the §3.2 default (`true`) would apply and `sources probe --all` — a Phase 0 Definition of
+Done item — would hit `api.bseindia.com` **before** anyone has read the Terms of Use. That inverts A-4's
+own fail-safe ("if automated retrieval is disallowed, set `enabled: false`") and makes a legal decision
+by accident. Off is the only defensible default until the owner rules.
+
+### 2026-09-19 22:10 IST — D-034 · impl · `groww` and `pinelabs` ship with no scrip code and disabled
+
+**What.** §4.5 gives both `bse_scrip_code: "VERIFY"`. The shipped watchlist omits the field for both and
+sets `enabled: false`. `CompanyConfig` rejects any `bse_scrip_code` that is not all digits.
+
+**Why.** Appendix A V9. A VERIFY marker is not a value: `strScrip=VERIFY` would go out as a query
+parameter to the BSE endpoint. The validator turns the whole class of mistake — a placeholder, a typo, a
+stray space — into a startup error rather than a malformed request, and the two companies stay out of
+the query loop until the codes are read off bseindia.com.
+
+### 2026-09-19 22:10 IST — D-035 · impl · Registry models are `extra="forbid"` and cross-validated as a bundle
+
+**What.** Every config model forbids unknown keys, and `ConfigBundle` additionally checks: entity-type
+`parent_code` resolves and the parent graph is acyclic; every code referenced from `regulated_as`, from
+a source's `default_applies_to`, and from `keywords.applies_to_hints` exists in the vocabulary; source,
+company and entity keys are unique; editorial and community sources are never `is_fact_source` and never
+`retention: full`; entity aliases are lowercase.
+
+**Why.** §1 promises config that "fails fast on misconfiguration", and each of these is a failure that is
+otherwise silent rather than loud. A typo'd YAML key configures nothing and looks fine. An unknown
+`applies_to` code produces an event that no filter ever matches. §4.7 makes `parent_code` a *semantic
+implication* walked at query time, so a cycle hangs a request instead of raising — the acyclicity check
+is the one finding F10 recommended that can be implemented without touching the vocabulary itself. A
+lowercase-alias rule matters because §4.6's matching is done on lowercased text, so a capital letter in
+an alias means that alias can never fire. Running the loader over the shipped registries found no
+violations: all 51 entity codes resolve and every reference into them is valid.

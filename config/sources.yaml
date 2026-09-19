@@ -1,0 +1,274 @@
+# Every source the system knows about. `regthreads sources sync` upserts these into the DB.
+# Cadence is in minutes; expected_max_gap_hours is measured in business hours for regulators.
+#
+# Sync semantics: upsert by `key`, never delete. `enabled` is owned by this file.
+#
+# §4.4 in the design document opens with a `defaults:` block holding user_agent,
+# domain_min_interval_s and request_timeout_s. It is deliberately not reproduced here — none of the
+# three maps to a column of the `sources` table, all three are already specified normatively in §4.2,
+# and its user_agent value contains two un-interpolated placeholder tokens with no substitution rule
+# defined anywhere, so shipping it would send that placeholder text to every regulator as the
+# contact address the politeness requirement (NFR-4) exists to provide. PoliteClient
+# builds the User-Agent from settings and owns the 30 s timeout and the 5 s default spacing; only
+# per-source overrides live here, inside `config`. See decision.md D-032.
+
+sources:
+  - key: rbi_notifications
+    name: RBI Notifications (RSS)
+    source_type: regulator
+    issuer: RBI
+    fetch_kind: rss
+    url: https://www.rbi.org.in/notifications_rss.xml        # VERIFY
+    cadence_minutes: 30
+    expected_max_gap_hours: 72
+    retention: full
+    is_fact_source: true
+    config:
+      pdf_link_selector: 'a[href*="rdocs"][href$=".PDF"], a[href*="/documents/"][href$=".pdf"]'
+      skip_url_patterns: ["/hi/", "/hindi/"]
+
+  - key: rbi_press_releases
+    name: RBI Press Releases (RSS)
+    source_type: regulator
+    issuer: RBI
+    fetch_kind: rss
+    url: https://www.rbi.org.in/pressreleases_rss.xml         # VERIFY
+    cadence_minutes: 30
+    expected_max_gap_hours: 48
+    retention: full
+    config:
+      doc_kind: press_release
+
+  - key: rbi_circular_index
+    name: RBI Index to Circulars (HTML)
+    source_type: regulator
+    issuer: RBI
+    fetch_kind: html_list
+    url: https://website.rbi.org.in/web/rbi/notifications/rbi-circulars
+    cadence_minutes: 60
+    expected_max_gap_hours: 72
+    retention: full
+    config:
+      table_selector: "table"                               # VERIFY
+      columns: [circular_number, date_of_issue, department, subject, meant_for]
+      pagination: {param: delta, page_size: 50}             # VERIFY
+
+  - key: rbi_drafts
+    name: RBI Draft Notifications
+    source_type: regulator
+    issuer: RBI
+    fetch_kind: html_list
+    url: https://website.rbi.org.in/web/rbi/notifications/draft-notifications   # VERIFY
+    cadence_minutes: 180
+    expected_max_gap_hours: 720
+    retention: full
+    config: {doc_kind: draft}
+
+  - key: sebi_rss
+    name: SEBI RSS (press releases, circulars, orders)
+    source_type: regulator
+    issuer: SEBI
+    fetch_kind: rss
+    url: https://www.sebi.gov.in/sebirss.xml
+    cadence_minutes: 30
+    expected_max_gap_hours: 48
+    retention: full
+    config:
+      doc_kind_by_path:
+        "/legal/circulars/": circular
+        "/legal/master-circulars/": master_circular
+        "/media-and-notifications/press-releases/": press_release
+        "/enforcement/orders/": order
+      body_selector: "div.circular-body, article"           # VERIFY
+
+  - key: npci_upi
+    name: NPCI UPI circulars
+    source_type: regulator
+    issuer: NPCI
+    fetch_kind: html_list
+    url: https://www.npci.org.in/what-we-do/upi/circular        # VERIFY singular/plural
+    cadence_minutes: 60
+    expected_max_gap_hours: 240
+    retention: full
+    config:
+      product: UPI
+      item_selector: "a[href*='/PDF/npci/upi/circular/']"    # VERIFY
+      default_applies_to: [PSP_BANK, TPAP, UPI_ISSUER_BANK, UPI_ACQUIRER]
+  - key: npci_rupay
+    name: NPCI RuPay circulars
+    source_type: regulator
+    issuer: NPCI
+    fetch_kind: html_list
+    url: https://www.npci.org.in/what-we-do/rupay/circulars     # VERIFY
+    cadence_minutes: 120
+    expected_max_gap_hours: 480
+    retention: full
+    config: {product: RUPAY, item_selector: "a[href*='/PDF/npci/rupay/']", default_applies_to: [RUPAY_ISSUER, RUPAY_ACQUIRER]}
+  - key: npci_imps
+    name: NPCI IMPS circulars
+    source_type: regulator
+    issuer: NPCI
+    fetch_kind: html_list
+    url: https://www.npci.org.in/what-we-do/imps/circulars      # VERIFY
+    cadence_minutes: 180
+    expected_max_gap_hours: 720
+    retention: full
+    config: {product: IMPS, item_selector: "a[href*='/PDF/npci/imps/']", default_applies_to: [IMPS_MEMBER]}
+  - key: npci_nach
+    name: NPCI NACH circulars
+    source_type: regulator
+    issuer: NPCI
+    fetch_kind: html_list
+    url: https://www.npci.org.in/what-we-do/nach/circulars      # VERIFY
+    cadence_minutes: 180
+    expected_max_gap_hours: 720
+    retention: full
+    config: {product: NACH, item_selector: "a[href*='/PDF/npci/nach/']", default_applies_to: [NACH_SPONSOR_BANK, NACH_DESTINATION_BANK, NACH_CORPORATE]}
+  - key: npci_aeps
+    name: NPCI AePS circulars
+    source_type: regulator
+    issuer: NPCI
+    fetch_kind: html_list
+    url: https://www.npci.org.in/what-we-do/aeps/circulars      # VERIFY
+    cadence_minutes: 180
+    expected_max_gap_hours: 720
+    retention: full
+    config: {product: AEPS, item_selector: "a[href*='/PDF/npci/aeps/']", default_applies_to: [AEPS_MEMBER]}
+  - key: npci_bbps
+    name: Bharat BillPay circulars
+    source_type: regulator
+    issuer: NPCI
+    fetch_kind: html_list
+    url: https://www.npci.org.in/what-we-do/bharat-billpay/circulars   # VERIFY (NBBL)
+    cadence_minutes: 180
+    expected_max_gap_hours: 720
+    retention: full
+    enabled: false
+    config: {product: BBPS, item_selector: "a[href$='.pdf']", default_applies_to: [BBPS_OU]}
+  # Specified in §4.3 ("enabled: false in v1") but absent from the §4.4 sample — finding F09.
+  - key: npci_netc
+    name: NPCI NETC FASTag circulars
+    source_type: regulator
+    issuer: NPCI
+    fetch_kind: html_list
+    url: https://www.npci.org.in/what-we-do/netc-fastag/circulars      # VERIFY
+    cadence_minutes: 180
+    expected_max_gap_hours: 720
+    retention: full
+    enabled: false
+    config: {product: NETC, item_selector: "a[href*='/PDF/npci/netc/']", default_applies_to: [NETC_MEMBER]}
+
+  - key: bse_announcements
+    name: BSE corporate announcements (watchlist)
+    source_type: exchange
+    issuer: BSE
+    fetch_kind: json_api
+    url: https://api.bseindia.com/BseIndiaAPI/api/AnnGetData/w   # VERIFY; unofficial
+    cadence_minutes: 20
+    expected_max_gap_hours: 120
+    retention: full
+    # A-4 / Appendix A V8: stays off until the owner has read BSE's Terms of Use and ruled. Every
+    # other unverified source in this file ships `enabled: false`; §4.3's own fail-safe for this one
+    # is "if automated retrieval is disallowed, set enabled: false", so off is the safe default.
+    enabled: false
+    config:
+      headers: {Referer: "https://www.bseindia.com/"}
+      params: {strCat: "-1", strSearch: "P", strType: "C"}
+      date_param_from: strPrevDate
+      date_param_to: strToDate
+      scrip_param: strScrip
+      lookback_days: 3
+      attachment_base: https://www.bseindia.com/xml-data/corpfiling/AttachLive/   # VERIFY
+      field_map: {id: NEWSID, headline: HEADLINE, subject: NEWSSUB, category: CATEGORYNAME,
+                  subcategory: SUBCATNAME, date: NEWS_DT, attachment: ATTACHMENTNAME, company: SLONGNAME}   # VERIFY
+      category_denylist: ["Trading Window", "Loss of Share Certificates", "Investor Meet", "Analyst Meet",
+                          "Newspaper Publication", "Change in Directors", "Record Date"]
+      active_hours_ist: {start: 9, end: 20}
+      active_days: [mon, tue, wed, thu, fri]
+
+  - key: editorial_entrackr
+    name: Entrackr
+    source_type: editorial
+    issuer: Entrackr
+    fetch_kind: rss
+    url: https://entrackr.com/feed/                          # VERIFY
+    cadence_minutes: 60
+    expected_max_gap_hours: 72
+    retention: excerpt
+    is_fact_source: false
+  - key: editorial_medianama
+    name: Medianama
+    source_type: editorial
+    issuer: Medianama
+    fetch_kind: rss
+    url: https://www.medianama.com/feed/                     # VERIFY
+    cadence_minutes: 60
+    expected_max_gap_hours: 72
+    retention: excerpt
+    is_fact_source: false
+  - key: editorial_finshots
+    name: Finshots
+    source_type: editorial
+    issuer: Finshots
+    fetch_kind: rss
+    url: https://finshots.in/rss/                            # VERIFY
+    cadence_minutes: 120
+    expected_max_gap_hours: 96
+    retention: excerpt
+    is_fact_source: false
+  - key: editorial_moneycontrol
+    name: Moneycontrol (banking/finance)
+    source_type: editorial
+    issuer: Moneycontrol
+    fetch_kind: rss
+    url: REPLACE_WITH_FEED_FROM_MONEYCONTROL_RSS_INDEX        # VERIFY
+    cadence_minutes: 60
+    expected_max_gap_hours: 48
+    retention: excerpt
+    is_fact_source: false
+    enabled: false
+  - key: editorial_et
+    name: Economic Times (banking/fintech)
+    source_type: editorial
+    issuer: Economic Times
+    fetch_kind: rss
+    url: REPLACE_WITH_FEED_FROM_ET_RSS_INDEX                  # VERIFY
+    cadence_minutes: 60
+    expected_max_gap_hours: 48
+    retention: excerpt
+    is_fact_source: false
+    enabled: false
+
+  - key: reddit_indiainvestments
+    name: r/IndiaInvestments
+    source_type: community
+    issuer: Reddit
+    fetch_kind: rss
+    url: https://www.reddit.com/r/IndiaInvestments/new/.rss
+    cadence_minutes: 60
+    expected_max_gap_hours: 48
+    retention: excerpt
+    is_fact_source: false
+    config: {domain_min_interval_s: 2, drop_fields: [author], keyword_gate: true}
+  - key: reddit_fintech
+    name: r/fintech
+    source_type: community
+    issuer: Reddit
+    fetch_kind: rss
+    url: https://www.reddit.com/r/fintech/new/.rss
+    cadence_minutes: 60
+    expected_max_gap_hours: 72
+    retention: excerpt
+    is_fact_source: false
+    config: {domain_min_interval_s: 2, drop_fields: [author], keyword_gate: true}
+  - key: reddit_developersindia
+    name: r/developersindia (fintech search)
+    source_type: community
+    issuer: Reddit
+    fetch_kind: rss
+    url: "https://www.reddit.com/r/developersindia/search.rss?q=UPI+OR+RBI+OR+NPCI+OR+fintech&restrict_sr=on&sort=new&t=week"   # VERIFY
+    cadence_minutes: 120
+    expected_max_gap_hours: 168
+    retention: excerpt
+    is_fact_source: false
+    config: {domain_min_interval_s: 2, drop_fields: [author], keyword_gate: true}

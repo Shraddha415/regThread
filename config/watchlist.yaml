@@ -1,0 +1,27 @@
+# Listed fintechs tracked on BSE. Scrip codes: VERIFY each on bseindia.com before enabling.
+#
+# Appendix A V9: groww and pinelabs carry `bse_scrip_code: "VERIFY"` in §4.5. A placeholder in a
+# scrip-code field is not a value — it would be sent to api.bseindia.com as a query parameter — so
+# both ship with no scrip code and `enabled: false` until the real codes are read off bseindia.com.
+# regulated_as uses entity_types codes and drives company_response linking (§6.4).
+companies:
+  - {key: paytm,      name: "One97 Communications (Paytm)",   aliases: ["Paytm", "One97", "Paytm Payments Services"], bse_scrip_code: "543396", nse_symbol: PAYTM,      vertical: payments, regulated_as: [PA, TPAP, PPI_ISSUER]}
+  - {key: pbfintech,  name: "PB Fintech (Policybazaar, Paisabazaar)", aliases: ["PB Fintech", "Policybazaar", "Paisabazaar"], bse_scrip_code: "543390", nse_symbol: POLICYBZR, vertical: lending, regulated_as: [LSP]}
+  - {key: mobikwik,   name: "One MobiKwik Systems",           aliases: ["MobiKwik"], bse_scrip_code: "544305", nse_symbol: MOBIKWIK, vertical: payments, regulated_as: [PPI_ISSUER, TPAP, PA]}
+  - {key: zaggle,     name: "Zaggle Prepaid Ocean Services",  aliases: ["Zaggle"], bse_scrip_code: "543985", nse_symbol: ZAGGLE, vertical: payments, regulated_as: [PPI_ISSUER]}
+  - {key: fino,       name: "Fino Payments Bank",             aliases: ["Fino"], bse_scrip_code: "543386", nse_symbol: FINOPB, vertical: payments, regulated_as: [PAYMENTS_BANK]}
+  - {key: infibeam,   name: "Infibeam Avenues (CCAvenue)",    aliases: ["Infibeam", "CCAvenue"], bse_scrip_code: "539807", nse_symbol: INFIBEAM, vertical: payments, regulated_as: [PA]}
+  - {key: angelone,   name: "Angel One",                      aliases: ["Angel One", "Angel Broking"], bse_scrip_code: "543235", nse_symbol: ANGELONE, vertical: other, regulated_as: [STOCK_BROKER]}
+  - {key: fivepaisa,  name: "5paisa Capital",                 aliases: ["5paisa"], bse_scrip_code: "540776", nse_symbol: 5PAISA, vertical: other, regulated_as: [STOCK_BROKER]}
+  - {key: kfintech,   name: "KFin Technologies",              aliases: ["KFin", "KFintech"], bse_scrip_code: "543720", nse_symbol: KFINTECH, vertical: other, regulated_as: [RTA]}
+  - {key: cams,       name: "Computer Age Management Services", aliases: ["CAMS"], bse_scrip_code: "543232", nse_symbol: CAMS, vertical: other, regulated_as: [RTA, NBFC_AA]}
+  - {key: groww,      name: "Groww (Billionbrains Garage Ventures)", aliases: ["Groww"], enabled: false, nse_symbol: GROWW, vertical: other, regulated_as: [STOCK_BROKER, TPAP]}
+  - {key: pinelabs,   name: "Pine Labs",                      aliases: ["Pine Labs"], enabled: false, nse_symbol: PINELABS, vertical: payments, regulated_as: [PA, PPI_ISSUER]}
+  - {key: northernarc, name: "Northern Arc Capital",          aliases: ["Northern Arc"], bse_scrip_code: "544234", nse_symbol: NORTHARC, vertical: lending, regulated_as: [NBFC]}
+  - {key: fusion,     name: "Fusion Finance",                 aliases: ["Fusion Micro Finance", "Fusion Finance"], bse_scrip_code: "543652", nse_symbol: FUSION, vertical: lending, regulated_as: [NBFC_MFI]}
+  # Private companies (no exchange feed) still surface through RBI press releases and editorial mentions:
+  - {key: razorpay,   name: "Razorpay",   aliases: ["Razorpay"],  vertical: payments, regulated_as: [PA, NBFC]}
+  - {key: phonepe,    name: "PhonePe",    aliases: ["PhonePe"],   vertical: payments, regulated_as: [TPAP, PA, PPI_ISSUER]}
+  - {key: cred,       name: "CRED",       aliases: ["CRED"],      vertical: lending,  regulated_as: [TPAP, LSP]}
+  - {key: juspay,     name: "Juspay",     aliases: ["Juspay"],    vertical: payments, regulated_as: [PA]}
+  - {key: cashfree,   name: "Cashfree Payments", aliases: ["Cashfree"], vertical: payments, regulated_as: [PA]}
