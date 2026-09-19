@@ -66,3 +66,59 @@ unresolved and must not be hardcoded.
 - **One implementation note, not a DDL defect:** the DDL cannot be executed with Alembic's
   `op.execute()`, because SQLAlchemy parses `:false` inside the `effective_dates` comment as a bind
   parameter. The migration uses `exec_driver_sql` instead — see `decision.md` D-021.
+
+---
+
+## V12 — LiteLLM capabilities — PARTIAL (library facts resolved; model facts still need credentials)
+
+Checked 2026-09-19 against the **installed** LiteLLM, not against documentation.
+
+| Question (Appendix A V12) | Answer | How checked |
+|---|---|---|
+| Installed version | **1.101.0** | `importlib.metadata.version("litellm")` |
+| `completion()` | present | `hasattr` |
+| `completion_cost()` | present | `hasattr` |
+| `fallbacks` kwarg | accepted by `completion()` | passed through in `client.py`; covered by a unit test |
+| `supports_response_schema` | present, but on **`litellm.utils`**, not the top-level module | `hasattr(litellm, ...)` is **False**; `hasattr(litellm.utils, ...)` is True |
+| `supports_prompt_caching` | same — **`litellm.utils`** only | as above |
+| `litellm.model_cost` | present, 4,317 entries | `len(litellm.model_cost)` |
+| `litellm.create_batch` | present (Phase 5 concern) | `hasattr` |
+| Is `google-cloud-aiplatform` required? | **not required to import litellm**; whether the `vertex_ai` *route* needs it is unresolved until a real call is made | the package is not installed and `import litellm` succeeds |
+
+### The price map is keyed inconsistently — §5.6's `has_price` check is wrong
+
+§5.6 illustrates the capability probe as `has_price = model in litellm.model_cost`. Measured:
+
+```
+vertex_ai/ keys in model_cost      150
+  ... of which claude              39   e.g. vertex_ai/claude-3-5-haiku@20241022   (prefixed)
+"vertex_ai/gemini-2.5-flash" in model_cost   ->  False
+"gemini-2.5-flash"           in model_cost   ->  True    (litellm_provider: vertex_ai-language-models)
+
+litellm.get_model_info("vertex_ai/gemini-2.5-flash")
+  -> {'litellm_provider': 'vertex_ai-language-models',
+      'input_cost_per_token': 3e-07, 'output_cost_per_token': 2.5e-06}
+litellm.cost_per_token("vertex_ai/gemini-2.5-flash", 1000, 100) -> (0.0003, 0.00025)
+```
+
+Vertex **Claude** entries carry the `vertex_ai/` prefix; Vertex **Gemini** entries do not. A literal
+membership test therefore reports "no price" for a Gemini-on-Vertex model that LiteLLM prices perfectly
+well — and §5.6 makes an unpriceable model a hard stop for `extract-llm`, so that check would have
+blocked the exact fallback A-6 relies on if Claude is not enabled in Model Garden.
+
+**Adopted:** `caps.py` resolves prices through `litellm.get_model_info()` inside a `try/except` and
+returns the resolved per-token prices rather than a boolean. Recorded as `decision.md` D-051.
+
+### Still unresolved — needs the owner's credentials
+
+- the exact Vertex model id to put in `LLM_MODEL`, and whether it is enabled in this project's
+  Model Garden (**V16**);
+- the serving region;
+- whether `response_format: json_schema` with `strict: true` is accepted on the `vertex_ai` route for
+  the chosen model, and whether Gemini there wants `nullable: true` instead of a `["string","null"]`
+  union — both implemented, both reported by `regthreads llm probe`;
+- whether `cache_control: ephemeral` is honoured;
+- whether `google-cloud-aiplatform` turns out to be required.
+
+Run `uv run regthreads llm probe --model <candidate> --write-notes` once the service-account key is in
+place; it appends its own dated block below.

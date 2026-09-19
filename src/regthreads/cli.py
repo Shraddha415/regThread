@@ -32,6 +32,8 @@ db_app = typer.Typer(help="Database migrations.", no_args_is_help=True)
 app.add_typer(db_app, name="db")
 sources_app = typer.Typer(help="Source registry and probing (§4).", no_args_is_help=True)
 app.add_typer(sources_app, name="sources")
+llm_app = typer.Typer(help="LLM access through LiteLLM (§5.6).", no_args_is_help=True)
+app.add_typer(llm_app, name="llm")
 
 
 @app.callback()
@@ -192,6 +194,60 @@ def sources_probe(
         typer.echo(f"appended to {notes}")
 
     if any(r.verdict == "FAIL" for r in results):
+        raise typer.Exit(code=1)
+
+
+@llm_app.command("probe")
+def llm_probe(
+    model: str | None = typer.Option(None, "--model", help="Override LLM_MODEL for this call."),
+    structured: str | None = typer.Option(
+        None, "--structured", help="auto|native|prompt; overrides LLM_STRUCTURED_OUTPUT."
+    ),
+    no_cache: bool = typer.Option(False, "--no-cache", help="Do not attach the prompt-cache marker."),
+    document: Path | None = typer.Option(None, help="File to send (default: the fixture circular)."),
+    write_notes: bool = typer.Option(
+        False, "--write-notes", help="Append the result to docs/source-notes.md."
+    ),
+) -> None:
+    """One structured call through LiteLLM: auth, JSON mode, cost source, latency (§5.6).
+
+    A diagnostic — it is not budgeted and writes no `llm_calls` row, so it needs no database and can
+    run before `db upgrade`. Exits non-zero when the payload does not validate.
+    """
+    from regthreads.extract.llm.probe import default_document, render_notes_block, run_probe
+
+    settings = get_settings()
+    try:
+        target = model or settings.require_llm_model()
+    except Exception as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+
+    root = _repo_root()
+    text = document.read_text(encoding="utf-8") if document else default_document(root)
+
+    outcome = run_probe(
+        model=target,
+        document=text,
+        structured_output=structured or settings.llm_structured_output,
+        enable_prompt_cache=settings.llm_enable_prompt_cache and not no_cache,
+        timeout_s=settings.llm_timeout_s,
+        price_override_input_per_mtok=settings.llm_price_input_per_mtok,
+        price_override_output_per_mtok=settings.llm_price_output_per_mtok,
+    )
+    typer.echo(outcome.render())
+
+    if write_notes:
+        notes = root / "docs" / "source-notes.md"
+        if not notes.is_file():
+            typer.secho(f"{notes} does not exist; not creating it", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2)
+        stamp = dt.datetime.now(ZoneInfo(settings.tz)).strftime("%Y-%m-%d %H:%M %Z")
+        with notes.open("a", encoding="utf-8") as fh:
+            fh.write(render_notes_block(outcome, stamp))
+        typer.echo(f"appended to {notes}")
+
+    if not outcome.ok:
         raise typer.Exit(code=1)
 
 
