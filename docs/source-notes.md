@@ -147,3 +147,128 @@ place; it appends its own dated block below.
   `/search` embeds a user's query against document vectors.
 - **First use downloads the model** (~67 MB) into `FASTEMBED_CACHE_PATH`. Unit tests must not embed
   anything (§13.4-9); the download belongs to a warm-up step or the first scheduler run.
+
+---
+
+## V8 / A-4 — BSE Terms of Use — evidence gathered; **the decision is the owner's**
+
+Researched 2026-09-19. All quotes are from **live** BSE-served files retrieved that day, not from an
+archive. Nothing was requested from the announcements endpoint itself — deciding whether calling it is
+permitted is the point of this exercise.
+
+### Where the terms actually are
+
+`www.bseindia.com` is an Angular single-page app: every path — including `/robots.txt`,
+`/static/about/website_policy.html` and `/static/about/disclaimer.htm` — returns the same 14,287-byte
+shell. The policy text is compiled into BSE's own JS bundles and was read from there:
+
+- `https://www.bseindia.com/assets/includenew/js/chunk-TO3YBWNQ.js` — Website Policies, Terms of Use, Copyright Policy
+- `https://www.bseindia.com/assets/includenew/js/chunk-VKBVGCLC.js` — Disclaimer
+- `https://www.bseindia.com/assets/includenew/js/main-5C6S24SS.js` — Market Data Products, RSS Feeds
+
+No "last updated" marker is published anywhere in the text, so the version cannot be cited.
+
+### robots.txt — **there is none**
+
+`www.bseindia.com/robots.txt` → HTTP 200, `content-type: text/html`, byte-identical to the SPA shell.
+`api.bseindia.com/robots.txt` → 301 → the same shell. Neither host serves a robots file, so the robots
+channel says nothing in either direction — absence is not consent.
+
+Noted separately: with a descriptive non-browser User-Agent the Akamai edge returned **HTTP 403 Access
+Denied**; the same URL with a browser User-Agent returned 200. The edge filters by User-Agent.
+
+### The clause that decides it
+
+> "You should not conduct any systematic or automated data collection activities (including scraping,
+> data mining, data extraction and data harvesting) on or in relation to our website without our
+> express written consent."
+
+Unqualified by volume — there is no low-traffic carve-out. Supporting clauses:
+
+> "The Site may be used only for lawful and permitted purposes by the Users for non-commercial purposes
+> only."
+
+> "Aggregate, copy or duplicate in any manner any of the content or information available from the Site; or"
+
+> "Take any action that imposes an unreasonable or disproportionately large load on the Site's infrastructure;"
+
+> "Any reproduction, redistribution or transmission, for consideration or otherwise, of any such
+> information contained on the Website is strictly prohibited and would constitute a breach of the laws
+> of India."
+
+Pointing the other way, the Copyright Policy expressly permits the *intake* side:
+
+> "Users may view, print copies in hard copy and download the information for personal, non-commercial
+> or educational purpose … provided full acknowledgement that the information originated from BSE's
+> website is given in the copy of the material."
+
+— but that governs *use*, not *method*, and the method is what the automated-collection clause covers.
+
+### The finding that changes the answer: BSE publishes an official announcements feed
+
+BSE runs a **free, official Corporate Announcements RSS feed** and describes it as being for exactly
+this purpose:
+
+> "By subscribing to BSE's RSS feeds, users can stay informed with real time updates on Corporate
+> Announcements, Notices and Sensex updates — directly in their feed readers or browsers, without
+> having to visit the website repeatedly."
+
+> "Once subscribed, your feed reader will automatically retrieve and display the latest updates as they
+> are published on the BSE website."
+
+| Feed | URL |
+|---|---|
+| Corporate Announcements | `https://www.bseindia.com/data/xml/announcements.aspx` |
+| Corporate Actions | `https://www.bseindia.com/data/XML/CorpActionFeed.aspx` |
+| Board Meetings | `https://www.bseindia.com/Data/XML/BoardMeetingsFeed.aspx` |
+| Financial Results | `https://www.bseindia.com/Data/XML/FinancialResultsFeed.aspx` |
+| Insider Trading | `https://www.bseindia.com/Data/XML/InsiderTradingFeed.aspx` |
+| Notices | `https://www.bseindia.com/data/xml/notices.xml` |
+
+That is BSE expressly consenting to automated, repeated retrieval of corporate announcements — on a
+channel it built for it.
+
+BSE also **sells** this dataset: the Information Products Pricing Sheet
+(`https://www.bseindia.com/downloads1/Information_Products_Pricing_Sheet.pdf`, last modified
+2025-11-11) lists Announcements at ₹9,00,000/year continuous, ₹5,00,000/year end-of-day, and
+₹12,00,000/year for a redistribution licence. A paid channel for the same data is context the owner
+should weigh.
+
+### Recommendation to the owner
+
+**Leave `bse_announcements` disabled, and replace it with the official RSS feed.** Three reasons, in
+order of weight:
+
+1. **The official feed removes the need.** §4.3's fallback if the endpoint is disallowed was "rely on
+   newsroom feeds + RBI press releases" — a real downgrade. A first-party announcements feed is a
+   better source than the scrape, not a worse one, so the conservative choice now costs almost nothing.
+2. **The prohibition is directly on point and has no volume exception.** "Systematic or automated data
+   collection … without our express written consent" describes a 20-minute poller over 14 scrip codes
+   precisely, whatever the request rate.
+3. **It cannot be done politely, which contradicts this project's own rules.** The Akamai edge 403s a
+   self-identifying agent, so the endpoint is only reachable by presenting a browser User-Agent and a
+   forged `Referer`. NFR-4 requires a descriptive User-Agent carrying a contact address; §NFR-4 and the
+   endpoint are mutually exclusive. Disguising the client would break an invariant this project holds
+   for good reasons.
+
+**Cost of the conservative choice:** the RSS feed is all-company rather than per-scrip, so watchlist
+filtering moves into the adapter (match `SLONGNAME`/scrip against `companies`) instead of being done by
+a query parameter. That is a small adapter change in Phase 4, not a design change.
+
+**Not yet checked** (deliberately — it is a Phase 4 question and needs the owner's go-ahead first):
+whether `announcements.aspx` is per-scrip filterable, how far back it reaches, how promptly it updates,
+and what fields it carries. Fetching a feed BSE advertises for feed readers is not the disputed
+activity, so this can be probed as soon as the owner says so.
+
+### Status
+
+| Item | Outcome |
+|---|---|
+| Terms located and read | **PASS** — live text, quoted above |
+| robots.txt | **none exists** on either host |
+| Automated collection permitted? | **No, not without express written consent** |
+| `bse_announcements.enabled` | **`false`** — shipped disabled; awaiting the owner's ruling |
+| Official alternative | `https://www.bseindia.com/data/xml/announcements.aspx` — free, first-party, purpose-built |
+| V9 (scrip codes) | still unresolved; moot while the source is disabled |
+
+*Not legal advice. The ruling is the owner's.*
