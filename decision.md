@@ -446,3 +446,63 @@ is the one finding F10 recommended that can be implemented without touching the 
 lowercase-alias rule matters because §4.6's matching is done on lowercased text, so a capital letter in
 an alias means that alias can never fire. Running the loader over the shipped registries found no
 violations: all 51 entity codes resolve and every reference into them is valid.
+
+### 2026-09-19 22:35 IST — D-036 · impl · `sources sync` is upsert-by-key and never deletes
+
+**What.** `sync_to_db()` upserts `entity_types`, then `companies`, then `sources`, keyed on the natural
+key of each. A row present in the database but absent from the YAML is left alone. `enabled` is owned by
+the YAML; a source is retired by setting `enabled: false`, not by deleting its entry.
+
+**Why.** Finding F09: §4.4 calls the file *"every source the system knows about"* and §12 says sync
+*"upserts these into the DB"*, but nothing states what happens to a row the file no longer mentions.
+Deleting would break the foreign keys in `fetch_runs`, `raw_documents`, `events` and `alerts` — the
+history of a source outlives the decision to stop polling it. Two columns are deliberately excluded
+from the update set for the same reason: `sources.robots_allowed` and `companies.newsroom_feed_url` are
+both *discovered at runtime* (§4.2 and §4.3's `discover-newsrooms` respectively) and are not in the
+YAML, so syncing them would wipe the discovered value on every startup. Entity types go first because
+the other two files reference their codes.
+
+### 2026-09-19 22:35 IST — D-037 · impl · Entity types are upserted in two passes
+
+**What.** `entity_types.upsert_many` inserts every row with `parent_code` NULL, then sets the parents in
+a second statement.
+
+**Why.** `entity_types.parent_code` is a self-referencing foreign key, so a child inserted before its
+parent violates it. The alternative — topologically sorting the YAML — would make the *file's ordering*
+load-bearing, so a maintainer who moves a line breaks the sync. Two passes make order irrelevant.
+`config_loader` has already proved the graph resolves and is acyclic before any row is written.
+
+### 2026-09-19 22:35 IST — D-038 · impl · Inserted-versus-updated is counted with `xmax = 0`
+
+**What.** Each upsert returns `literal_column("xmax = 0", Boolean)` and counts the true values.
+
+**Why.** The idempotency requirement (§13.4-8) is *"running it twice creates no new rows"*, which needs
+a real inserted-versus-updated split, not a row total. `xmax` is 0 on a freshly inserted tuple and the
+locking transaction id when `ON CONFLICT` turned the insert into an update, so one `RETURNING` gives the
+answer without a second query. The first draft compared `created_at` to `updated_at` instead; that is a
+heuristic that breaks the moment a row is updated within the same clock tick it was created. Verified:
+first sync reports `21+/0~`, second reports `0+/21~`.
+
+### 2026-09-19 22:35 IST — D-039 · impl · Repo modules import config types under `TYPE_CHECKING`
+
+**What.** `db/repo/{sources,companies,entity_types}.py` import `SourceConfig` / `CompanyConfig` /
+`EntityTypeConfig` inside an `if TYPE_CHECKING:` block.
+
+**Why.** §9 puts `sync_to_db()` in `config_loader.py`, so `config_loader` imports the repo modules —
+and the repo modules need the config classes for their signatures. That is a circular import, and it
+failed at runtime on the first `sources sync`. The repo modules use those names *only* as annotations,
+and `from __future__ import annotations` makes annotations strings, so a `TYPE_CHECKING` import keeps
+full type checking with no runtime cycle. The alternative, moving `sync_to_db()` out of
+`config_loader.py`, would contradict §9.
+
+### 2026-09-19 22:35 IST — D-040 · impl · Registry tests wipe through the test's own session
+
+**What.** `tests/integration/test_sources_sync.py` truncates the three registry tables at the start and
+end of each test **using the session under test**, not a second connection.
+
+**Why.** Found by a 120-second hang. pytest tears fixtures down in reverse creation order, so a
+`clean_registry` fixture created after the `session` fixture had its teardown run *first* — issuing
+`TRUNCATE` on a separate connection while the session still held row locks, which blocked until the run
+was killed. Using one connection for both makes the ordering irrelevant. Truncating at all is only safe
+because Phase 0 has no `events` / `raw_documents` / `fetch_runs` rows referencing these tables; the
+docstring says so, because a later phase will need a different strategy.

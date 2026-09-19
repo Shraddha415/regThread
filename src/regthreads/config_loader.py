@@ -17,11 +17,18 @@ cross-file checks that no single file can make on its own:
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from sqlalchemy.orm import Session
+
+from regthreads.db.repo import companies as companies_repo
+from regthreads.db.repo import entity_types as entity_types_repo
+from regthreads.db.repo import sources as sources_repo
+from regthreads.db.repo._common import SyncResult
 
 DEFAULT_CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
 
@@ -238,3 +245,36 @@ def load_config(config_dir: Path | None = None) -> ConfigBundle:
         raise
     except Exception as exc:
         raise ConfigError(f"invalid configuration in {directory}: {exc}") from exc
+
+
+@dataclass(frozen=True)
+class SyncReport:
+    """What one `regthreads sources sync` did, per table."""
+
+    sources: SyncResult
+    companies: SyncResult
+    entity_types: SyncResult
+
+    def __str__(self) -> str:
+        return (
+            f"sources {self.sources.inserted}+/{self.sources.updated}~  "
+            f"companies {self.companies.inserted}+/{self.companies.updated}~  "
+            f"entity_types {self.entity_types.inserted}+/{self.entity_types.updated}~"
+        )
+
+
+def sync_to_db(session: Session, bundle: ConfigBundle | None = None) -> SyncReport:
+    """Upsert the registries into the database (§9, §12 Phase 0).
+
+    Entity types go first: `watchlist.regulated_as` and a source's `default_applies_to` reference their
+    codes, and although neither is a database-level foreign key, ordering them this way means a partial
+    failure never leaves rows pointing at a vocabulary that is not there yet.
+
+    Idempotent (§13.4-8): a second run updates the same rows and inserts nothing.
+    """
+    data = bundle or load_config()
+    return SyncReport(
+        entity_types=entity_types_repo.upsert_many(session, data.entity_types),
+        companies=companies_repo.upsert_many(session, data.companies),
+        sources=sources_repo.upsert_many(session, data.sources),
+    )

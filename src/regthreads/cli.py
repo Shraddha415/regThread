@@ -28,6 +28,8 @@ app = typer.Typer(
 )
 db_app = typer.Typer(help="Database migrations.", no_args_is_help=True)
 app.add_typer(db_app, name="db")
+sources_app = typer.Typer(help="Source registry and probing (§4).", no_args_is_help=True)
+app.add_typer(sources_app, name="sources")
 
 
 @app.callback()
@@ -84,6 +86,39 @@ def db_current() -> None:
     from alembic import command
 
     command.current(_alembic_config(), verbose=True)
+
+
+@sources_app.command("sync")
+def sources_sync(
+    check: bool = typer.Option(False, "--check", help="Validate config/*.yaml without touching the database."),
+) -> None:
+    """Upsert config/*.yaml into the database (§4.4-§4.8)."""
+    from regthreads.config_loader import ConfigError, load_config, sync_to_db
+    from regthreads.db.engine import session
+
+    try:
+        bundle = load_config()
+    except ConfigError as exc:
+        typer.secho(f"config invalid: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+
+    enabled = sum(s.enabled for s in bundle.sources)
+    typer.echo(
+        f"config ok: {len(bundle.sources)} sources ({enabled} enabled), "
+        f"{len(bundle.companies)} companies, {len(bundle.entity_types)} entity types"
+    )
+    if check:
+        return
+
+    with session() as s:
+        report = sync_to_db(s, bundle)
+    typer.echo(str(report))
+    log.info(
+        "sources.synced",
+        sources=report.sources.total,
+        companies=report.companies.total,
+        entity_types=report.entity_types.total,
+    )
 
 
 @app.command("serve")
