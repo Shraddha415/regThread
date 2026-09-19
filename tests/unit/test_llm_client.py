@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from regthreads.extract.llm import client as client_module
 from regthreads.extract.llm.caps import ModelCaps, probe_model, reset_cache, structured_mode
 from regthreads.extract.llm.client import (
+    LlmError,
     SchemaInvalid,
     call_llm,
     nullable_style_for,
@@ -68,7 +69,7 @@ def test_rejected_keywords_are_dropped() -> None:
     """§5.6: providers reject or mishandle maxLength, default, title and friends."""
     simplified = simplify_schema(Sample.model_json_schema(), nullable_style="union")
     blob = str(simplified)
-    for keyword in ("maxLength", "default", "title", "$defs", "anyOf"):
+    for keyword in ("maxLength", "default", "title", "$defs"):
         assert keyword not in blob, f"{keyword} survived simplification"
 
 
@@ -103,6 +104,51 @@ def test_nullable_flag_style_for_gemini() -> None:
 )
 def test_nullable_style_follows_the_model_family(model: str, expected: str) -> None:
     assert nullable_style_for(model) == expected
+
+
+class Alt(BaseModel):
+    b: int
+
+
+class WithUnion(BaseModel):
+    who: Nested | Alt
+
+
+class WithDict(BaseModel):
+    mapping: dict[str, Nested]
+
+
+def test_a_genuine_union_is_refused_rather_than_silently_erased() -> None:
+    """§5.6's keyword set cannot express a multi-branch union.
+
+    The first version rebuilt the node with an `anyOf` key that the keyword filter then dropped, so the
+    field became `{}` -- unconstrained, yet still listed in `required`. Refusing at schema-build time is
+    the cheap failure; an unconstrained extraction field is the expensive one.
+    """
+    with pytest.raises(ValueError, match="unsupported union"):
+        simplify_schema(WithUnion.model_json_schema(), nullable_style="union")
+
+
+def test_no_field_is_ever_simplified_to_an_empty_schema() -> None:
+    """The property that the union bug violated, asserted directly over the real probe schema."""
+    schema = probe_schema("vertex_ai/claude-3-5-haiku")
+    for name, sub in schema["properties"].items():
+        assert sub, f"{name} simplified to an empty schema, which constrains nothing"
+        assert "type" in sub or "enum" in sub, f"{name} has neither a type nor an enum"
+
+
+def test_a_dict_valued_field_is_walked_so_no_ref_survives() -> None:
+    """`additionalProperties` holds the value schema of a dict field; skipping it left a dangling $ref."""
+    simplified = simplify_schema(WithDict.model_json_schema(), nullable_style="union")
+    mapping = simplified["properties"]["mapping"]
+    assert "$ref" not in str(mapping)
+    assert mapping["additionalProperties"]["properties"]["date"]["type"] == "string"
+
+
+def test_additional_properties_false_is_left_alone() -> None:
+    """The boolean form is a constraint, not a sub-schema, and must survive unchanged."""
+    simplified = simplify_schema(Sample.model_json_schema(), nullable_style="union")
+    assert simplified.get("additionalProperties") in (False, None)
 
 
 def test_a_ref_cycle_is_refused_rather_than_recursing() -> None:
@@ -371,3 +417,41 @@ def test_the_fixture_circular_exists_and_is_about_the_right_length(repo_root: ob
     assert 150 <= len(text.split()) <= 350
     assert "RESERVE BANK OF INDIA" in text
     assert "not a real regulatory instrument" in text
+
+
+# =========================================================================== degenerate provider responses
+class EmptyResponse:
+    """What a safety block or a truncated stream looks like: a response with no choices."""
+
+    choices: list[object] = []
+    usage = FakeUsage()
+    model = "vertex_ai/whatever"
+
+
+def test_a_response_with_no_choices_raises_llm_error_not_index_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(client_module.litellm, "completion", lambda **k: EmptyResponse())
+    monkeypatch.setattr(client_module.litellm, "completion_cost", lambda **_: 0.0)
+    with pytest.raises(LlmError, match="no choices"):
+        make_call()
+
+
+def test_the_probe_reports_a_no_choices_response_instead_of_raising(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """run_probe's docstring promises it never raises; an IndexError here broke that."""
+    monkeypatch.setattr(client_module.litellm, "completion", lambda **k: EmptyResponse())
+    monkeypatch.setattr(client_module.litellm, "completion_cost", lambda **_: 0.0)
+    outcome = run_probe(model="vertex_ai/claude-3-5-haiku", document="x")
+    assert not outcome.ok
+    assert outcome.error is not None
+    assert "no choices" in outcome.error
+
+
+def test_a_message_with_null_content_is_handled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Providers send content: null alongside a refusal or a tool call."""
+    monkeypatch.setattr(client_module.litellm, "completion", lambda **k: FakeResponse(""))
+    monkeypatch.setattr(client_module.litellm, "completion_cost", lambda **_: 0.0)
+    with pytest.raises(SchemaInvalid):
+        make_call()

@@ -726,3 +726,50 @@ waits through a sleep spy with spacing set to zero, so the assertion sees only r
 
 **Why.** A test that cannot fail is worse than no test: it reports coverage of a property nothing
 checks. Both were mine, and both were flagged by the review rather than by me.
+
+### 2026-09-20 01:50 IST — D-058 · impl · `probe_source` catches every exception, not just `FetchError`
+
+**What.** The body of `probe_source` is wrapped in a broad `except Exception`, and body inspection is
+split into a `_inspect()` helper so a failure there also becomes a FAIL row. Fixture writing catches
+`OSError` separately.
+
+**Why.** Confirmed **high severity**. D-047 promises that one bad source produces a FAIL row and the
+`--all` run continues, but the code caught only `FetchError` — and a `FetchError` is far from the only
+way a source can misbehave. An invalid CSS selector in `config/sources.yaml` raises
+`SelectorSyntaxError` out of `soup.select()` and aborted the entire run. Reproduced, then reproduced
+again after the fix: `verdict=FAIL`, `note="SelectorSyntaxError: Malformed attribute selector…"`, run
+continues. A broad `except` is usually a smell; here it is the contract.
+
+### 2026-09-20 01:50 IST — D-059 · impl · A genuine multi-branch union is refused, not silently erased
+
+**What.** `simplify_schema` raises `ValueError("unsupported union of N non-null branches")` when two or
+more non-null branches remain. It also now recurses into `additionalProperties`.
+
+**Why.** Two confirmed bugs in one function. The union branch rebuilt the node with an `"anyOf"` key,
+but `anyOf` is not in `_KEPT_KEYWORDS`, so the very next loop dropped it — leaving `{}`: a field the
+model may fill with *anything*, still listed in `required`, with its nullability silently discarded.
+§5.6's keyword set genuinely cannot express a multi-branch union, so there is nothing honest to emit;
+failing when the schema is built costs a stack trace, whereas an unconstrained extraction field costs
+wrong data that validates. Separately, `additionalProperties` was kept but never walked, so a `$ref`
+inside a `dict[str, Model]` field survived after `$defs` was dropped — a dangling reference sent to the
+provider. A new test asserts the general property: **no field in the probe schema is ever empty.**
+
+### 2026-09-20 01:50 IST — D-060 · impl · A provider response with no choices raises `LlmError`
+
+**What.** `call_llm` checks `choices` before indexing and raises `LlmError(f"{model}: provider returned
+no choices")`; `message` and `content` are read defensively.
+
+**Why.** Confirmed **high severity**. `response.choices[0]` raises `IndexError` on a safety block, a
+filtered completion or a truncated stream — all things providers really return — and `IndexError` is
+not caught by `run_probe`, whose docstring promises it never raises. The first thing the owner runs
+against a brand-new Vertex project is `llm probe`, which is exactly where an unhelpful traceback is
+most expensive.
+
+### 2026-09-20 01:50 IST — D-061 · test · The `anyOf` assertion was locking in the bug
+
+**What.** `test_rejected_keywords_are_dropped` listed `anyOf` among the keywords that must not survive.
+Removed, and replaced with a real union case, a `dict[str, Model]` case, and a property test that no
+field simplifies to an empty schema.
+
+**Why.** `anyOf` is not one of §5.6's rejected keywords; asserting its absence described the erasure bug
+as if it were the specification. The test passed *because* the code was wrong.

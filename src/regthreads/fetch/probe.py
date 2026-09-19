@@ -24,7 +24,7 @@ import feedparser
 from bs4 import BeautifulSoup
 
 from regthreads.config_loader import SourceConfig
-from regthreads.fetch.http import FetchError, PoliteClient
+from regthreads.fetch.http import PoliteClient
 from regthreads.logging import get_logger
 
 log = get_logger(__name__)
@@ -210,7 +210,11 @@ def probe_source(client: PoliteClient, source: SourceConfig, fixtures_dir: Path)
     try:
         # source_key is intentionally omitted: a probe reports a failure, it does not degrade a source.
         response = client.get(source.url)
-    except FetchError as exc:
+    except Exception as exc:
+        # Deliberately broad. The contract is that one bad source produces a FAIL row and the `--all`
+        # run continues (D-047), and a FetchError is not the only way a source can misbehave: an
+        # invalid CSS selector in YAML, a decoding failure, an unwritable fixture directory. Narrowing
+        # this to FetchError is what let a single malformed selector abort an entire run.
         result.note = f"{type(exc).__name__}: {exc}"
         log.warning("probe.failed", source_key=source.key, error=str(exc))
         return result
@@ -222,28 +226,18 @@ def probe_source(client: PoliteClient, source: SourceConfig, fixtures_dir: Path)
     if response.final_url != source.url:
         result.note = f"redirected to {response.final_url}"
 
-    fixture = save_fixture(fixtures_dir, source.key, response.content, response.mime)
-    result.fixture_path = str(fixture)
+    try:
+        result.fixture_path = str(save_fixture(fixtures_dir, source.key, response.content, response.mime))
+    except OSError as exc:
+        result.note = (result.note + " " if result.note else "") + f"could not save fixture: {exc}"
 
-    if source.fetch_kind == "rss":
-        count, newest = _inspect_feed(response.content)
-        result.item_count, result.newest_item = count, newest
-        result.verdict = "PASS" if count > 0 else "FAIL"
-        if count == 0:
-            result.note = (result.note + " " if result.note else "") + "feed parsed but has no entries"
-    elif source.fetch_kind == "html_list":
-        anchors, hits, feeds = _inspect_html(response.content, source, response.final_url)
-        result.item_count, result.selector_hits, result.discovered_feeds = anchors, hits, feeds
-        # A 200 with zero configured-selector hits is the signal that a selector has drifted, which is
-        # exactly what the VERIFY marker on these pages is about — so it is a FAIL, not a PASS.
-        result.verdict = "PASS" if (hits is None and anchors > 0) or (hits or 0) > 0 else "FAIL"
-        if hits == 0:
-            result.note = (result.note + " " if result.note else "") + "configured selector matched nothing"
-    else:
-        count, note = _inspect_json(response.content)
-        result.item_count = count
-        result.verdict = "PASS" if count > 0 else "FAIL"
-        result.note = (result.note + " " if result.note else "") + note
+    try:
+        _inspect(result, source, response)
+    except Exception as exc:
+        result.verdict = "FAIL"
+        result.note = (result.note + " " if result.note else "") + f"{type(exc).__name__}: {exc}"
+        log.warning("probe.inspect_failed", source_key=source.key, error=str(exc))
+        return result
 
     log.info(
         "probe.done",
@@ -253,6 +247,31 @@ def probe_source(client: PoliteClient, source: SourceConfig, fixtures_dir: Path)
         items=result.item_count,
     )
     return result
+
+
+def _inspect(result: ProbeResult, source: SourceConfig, response: object) -> None:
+    """Interpret the body. Raises on a malformed selector or unparseable content; the caller records it."""
+    content: bytes = response.content  # type: ignore[attr-defined]
+    final_url: str = response.final_url  # type: ignore[attr-defined]
+    if source.fetch_kind == "rss":
+        count, newest = _inspect_feed(content)
+        result.item_count, result.newest_item = count, newest
+        result.verdict = "PASS" if count > 0 else "FAIL"
+        if count == 0:
+            result.note = (result.note + " " if result.note else "") + "feed parsed but has no entries"
+    elif source.fetch_kind == "html_list":
+        anchors, hits, feeds = _inspect_html(content, source, final_url)
+        result.item_count, result.selector_hits, result.discovered_feeds = anchors, hits, feeds
+        # A 200 with zero configured-selector hits is the signal that a selector has drifted, which is
+        # exactly what the VERIFY marker on these pages is about — so it is a FAIL, not a PASS.
+        result.verdict = "PASS" if (hits is None and anchors > 0) or (hits or 0) > 0 else "FAIL"
+        if hits == 0:
+            result.note = (result.note + " " if result.note else "") + "configured selector matched nothing"
+    else:
+        count, note = _inspect_json(content)
+        result.item_count = count
+        result.verdict = "PASS" if count > 0 else "FAIL"
+        result.note = (result.note + " " if result.note else "") + note
 
 
 def render_summary(results: list[ProbeResult]) -> str:

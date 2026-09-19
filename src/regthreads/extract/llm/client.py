@@ -90,7 +90,16 @@ def simplify_schema(schema: dict[str, Any], *, nullable_style: Literal["union", 
                     collapsed = {**branches[0], **{k: v for k, v in node.items() if k not in (key, "title")}}
                     result = walk(collapsed, depth + 1)
                     return _apply_nullable(result, nullable, nullable_style)
-                node = {**{k: v for k, v in node.items() if k != key}, "anyOf": branches}
+                # A genuine union of two or more real types cannot be expressed in the keyword set §5.6
+                # allows, so there is nothing honest to emit. The first version rebuilt the node with an
+                # "anyOf" key that the keyword filter below then dropped, leaving `{}` — a field the
+                # provider is free to fill with anything, still listed in `required`. Refuse instead:
+                # a hard stop when the schema is built is far cheaper than an unconstrained field
+                # discovered in extraction output.
+                raise ValueError(
+                    f"unsupported union of {len(branches)} non-null branches; §5.6's simplified schema "
+                    "keeps only type/enum/required/properties/items/additionalProperties/description"
+                )
 
         out: dict[str, Any] = {}
         for key, value in node.items():
@@ -99,6 +108,10 @@ def simplify_schema(schema: dict[str, Any], *, nullable_style: Literal["union", 
             if key == "properties" and isinstance(value, dict):
                 out[key] = {name: walk(sub, depth + 1) for name, sub in value.items()}
             elif key == "items":
+                out[key] = walk(value, depth + 1)
+            elif key == "additionalProperties" and isinstance(value, dict):
+                # A dict-valued field (`dict[str, Model]`) puts its value schema here. Skipping it left
+                # a `$ref` dangling after `$defs` was dropped, and leaked the keywords we filter out.
                 out[key] = walk(value, depth + 1)
             elif key == "type" and isinstance(value, list):
                 concrete = [t for t in value if t != "null"]
@@ -257,7 +270,13 @@ def call_llm(
         raise LlmError(f"{model}: {type(exc).__name__}: {exc}") from exc
     latency_ms = int((time.monotonic() - started) * 1000)
 
-    content = response.choices[0].message.content or ""
+    choices = getattr(response, "choices", None) or []
+    if not choices:
+        # Providers do return this: a safety block, a filtered completion, a truncated stream. An
+        # IndexError here escapes run_probe, whose docstring promises it never raises.
+        raise LlmError(f"{model}: provider returned no choices")
+    message = getattr(choices[0], "message", None)
+    content = (getattr(message, "content", None) or "") if message is not None else ""
     try:
         payload = json.loads(strip_code_fences(content))
     except json.JSONDecodeError as exc:

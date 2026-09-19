@@ -240,3 +240,49 @@ def test_every_probeable_source_key_maps_to_a_verify_row(repo_root: Path) -> Non
 
     for src in load_config(repo_root / "config").sources:
         assert src.key in SOURCE_VERIFY_ROWS, f"{src.key} has no Appendix A row in SOURCE_VERIFY_ROWS"
+
+
+# =========================================================================== one bad source must not stop --all
+def test_a_malformed_css_selector_yields_a_fail_row_not_a_raise(tmp_path: Path) -> None:
+    """D-047: a `--all` run survives a broken source. Catching only FetchError did not deliver that —
+    a bad selector in YAML raises SelectorSyntaxError out of soup.select() and killed the whole run."""
+    src = source(
+        key="npci_upi",
+        fetch_kind="html_list",
+        url="https://npci.invalid/upi",
+        config={"item_selector": "a[href*='unclosed"},
+    )
+    result = probe_source(client_for(serve(HTML_LIST, "text/html")), src, tmp_path)
+    assert result.verdict == "FAIL"
+    assert "SelectorSyntaxError" in result.note
+
+
+def test_an_unwritable_fixture_directory_does_not_stop_the_probe(tmp_path: Path) -> None:
+    blocked = tmp_path / "ro"
+    blocked.mkdir()
+    blocked.chmod(0o500)
+    try:
+        result = probe_source(client_for(serve(RSS, "application/rss+xml")), source(), blocked)
+        assert result.verdict == "PASS"  # the feed was still inspected
+        assert "could not save fixture" in result.note
+    finally:
+        blocked.chmod(0o700)
+
+
+def test_a_malformed_url_in_config_yields_a_fail_row(tmp_path: Path) -> None:
+    """A protocol-relative or broken URL is an InvalidRequestURL, which the probe must report."""
+    client = client_for(serve(RSS, "application/rss+xml"))
+    result = probe_source(client, source(url="//rbi.invalid/f.xml"), tmp_path)
+    assert result.verdict == "FAIL"
+    assert "InvalidRequestURL" in result.note
+
+
+def test_html_masquerading_as_a_feed_is_not_counted_as_entries(tmp_path: Path) -> None:
+    """A 200 carrying an error page must not look like a healthy feed."""
+    result = probe_source(
+        client_for(serve(b"<html><body><h1>503 Service Unavailable</h1></body></html>", "text/html")),
+        source(),
+        tmp_path,
+    )
+    assert result.verdict == "FAIL"
+    assert result.item_count == 0
