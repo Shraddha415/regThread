@@ -306,3 +306,36 @@ if the connection fails.
 when the database container happens to be down turns that gate into noise that gets ignored. CI always
 has PostgreSQL (the `services:` block), so the tests are still enforced where enforcement matters. Unit
 tests are unaffected — they never open a connection at all (§13.4-9).
+
+### 2026-09-19 21:15 IST — D-025 · impl · ORM enums declare `create_type=False` and `values_callable`
+
+**What.** `db/models.py` binds each Python `StrEnum` to its PostgreSQL type through a helper that passes
+`create_type=False` and `values_callable=lambda e: [m.value for m in e]`.
+
+**Why.** `create_type=False` keeps the migration the sole creator of the enum types — without it,
+anything that touches the metadata could try to `CREATE TYPE` and collide. `values_callable` is not
+optional: SQLAlchemy sends enum **member names** by default, so `SourceType.REGULATOR` would be written
+as `'REGULATOR'` against a type whose labels are lowercase, and every insert would fail on a value that
+looks correct in Python. A test asserts the Python members equal the `pg_enum` labels in order.
+
+### 2026-09-19 21:15 IST — D-026 · impl · `search_tsv` is mapped as a `Computed` column, and `text` is imported as `sql`
+
+**What.** `Event.search_tsv` uses `Computed(<the §3 expression>, persisted=True)`. The
+`sqlalchemy.text` function is imported as `sql`.
+
+**Why.** Declaring the generated column plainly would make the ORM include it in every INSERT, which
+PostgreSQL rejects; `Computed` marks it read-only while still allowing `Event.search_tsv` in queries.
+The expression is the one place §3 is deliberately duplicated, and the integration test checks the live
+`generation_expression`, so the copy cannot rot silently. The `sql` alias exists because
+`RawDocument.text` is a real column name from §3, and inside a class body a `text:` attribute shadows
+the imported `text()` function — mypy caught it as *"Mapped[str | None] not callable"* on the next two
+`server_default` arguments.
+
+### 2026-09-19 21:15 IST — D-027 · impl · `real` columns map to `postgresql.REAL`
+
+**What.** Confidence columns use `sqlalchemy.dialects.postgresql.REAL`, not `sqlalchemy.Real`
+(which does not exist) or `Float`.
+
+**Why.** §3 specifies `real` — 4-byte single precision. `Float` would map to `double precision` and
+report a type mismatch against the live schema. Confidences are 0–1 with two significant digits; single
+precision is what the document asked for and what the database has.
