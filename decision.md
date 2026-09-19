@@ -860,3 +860,64 @@ exported.
 **Why.** With `SCHEDULER_ENABLED=false` the process exits 0 by design, and `unless-stopped` restarted it
 in a tight loop forever. `on-failure` leaves a deliberate clean exit alone while still restarting a real
 crash. No code change, which is why it was preferred to parking the process on a signal.
+
+---
+
+## Specification audit — completed pass
+
+### 2026-09-20 05:40 IST — D-069 · spec · The audit was re-run to completion: 115 findings
+
+**What.** The first audit pass lost 43 verifications to a usage limit. It was resumed once the limit
+reset; all 159 agents completed. `docs/spec-findings.md` is regenerated from the complete run:
+**115 findings survived** (10 CONFIRMED, 105 PARTIAL) and **34 were rejected** as non-defects.
+
+**Why.** An audit with a 27% hole in its verification is worse than no audit, because the gaps look
+like clean ground. The three entries below are the newly confirmed findings that affect decisions
+already taken or that the owner needs to rule on.
+
+### 2026-09-20 05:40 IST — D-070 · defer · `merge_refused` is missing from the `alert_kind` enum; a Phase 3 migration adds it
+
+**What.** §6.6 raises `alert 'merge_refused'` when it refuses an over-large thread merge, but §3.1's
+`alert_kind` enum has no such value — verified on PostgreSQL 16: `insert into alerts(kind,…) values
+('merge_refused',…)` fails with *"invalid input value for enum alert_kind"*. `0001_initial` is **not**
+being changed. A Phase 3 migration will `ALTER TYPE alert_kind ADD VALUE 'merge_refused'` alongside the
+code that raises it.
+
+**Why.** §13.3 item 2 and the Phase 0 Definition of Done both say `0001_initial` is the §3 DDL
+*verbatim*, and D-020 makes that guarantee mechanical — a diff against §3 is empty by construction, and
+a test enforces it. Editing the enum now would break that contract in Phase 0 to fix a bug that first
+bites in Phase 3. Adding an enum value is an ordinary migration, so deferring costs nothing and keeps
+the invariant. Two adjacent points from the same finding, recorded so Phase 3 does not rediscover them:
+refused merges are recorded nowhere the §11.4 backtest can read (a `reason->>'refused'` row in
+`thread_merges` would do it without a new table), and the §8.2 budget *warning* and budget *exhausted*
+alerts share the kind `budget`, so their `kind:source:date` fingerprints collide and the warning
+suppresses the exhaustion alert for that day.
+
+### 2026-09-20 05:40 IST — D-071 · defer · `allowed_hosts` is populated in Phase 1, from what the probe observes
+
+**What.** §10 checks off an SSRF allow-list that no `config/*.yaml` defines. The mechanism exists
+(D-046) and is tested; no source configures a list, so it is inert.
+
+**Why.** The values cannot be guessed, and guessing them breaks fetching: RBI legitimately redirects
+across `rbi.org.in` → `website.rbi.org.in` → `rbidocs.rbi.org.in` (§4.3), so an allow-list invented
+today would block the PDFs the adapter exists to download. `sources probe` records the final URL of
+every redirect it follows, which is exactly the observed data needed to populate the lists — so this
+waits for a probe run, in keeping with §13.4-11.
+
+### 2026-09-20 05:40 IST — D-072 · blocked · PyMuPDF is AGPL-3.0 and this application serves a web UI — **owner decision**
+
+**What.** §1.1 specifies PyMuPDF for PDF text extraction. PyMuPDF is **AGPL-3.0**. §7 specifies a web
+UI and JSON API. AGPL §13 triggers on *network interaction*, not distribution.
+
+**Why it matters.** While RegThreads runs for one person on a private machine, this is a non-issue —
+§NFR-7 and A-1 both say single user. The obligation attaches the moment the UI or `/search` is reachable
+by anyone else: a colleague, a client, a hosted demo. At that point the whole application becomes
+AGPL-obligated source. No other dependency in §1.1 reaches that far (feedgen is LGPLv3+, which linking
+does not infect the same way).
+
+**What has been done about it:** nothing yet, deliberately — this is a licensing choice, not an
+engineering one. The mitigation is already in the design: §9 confines PDF text extraction to
+`parse/pdf.py`, so swapping to `pypdf` or `pdfplumber` (accepting worse layout fidelity on the
+two-column circulars where PyMuPDF is genuinely better) stays a one-file change. **The owner should
+either accept AGPL on the record because v1 is private, or decide now to avoid PyMuPDF**, since Phase 2
+is where `parse/pdf.py` gets written and the cost of switching only grows.
