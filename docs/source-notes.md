@@ -25,8 +25,8 @@ unresolved and must not be hardcoded.
 | V9  | Watchlist scrip codes (esp. Groww, Pine Labs) | — | | |
 | V10 | Editorial feed URLs | — | | |
 | V11 | Reddit search `.rss` params, UA, rate limits | — | | |
-| V12 | LiteLLM capabilities and Vertex model ids | — | | needs `llm probe` + credentials |
-| V13 | fastembed model name and dimension (384) | — | | |
+| V12 | LiteLLM capabilities and Vertex model ids | **PARTIAL** | 2026-09-19 | library facts resolved offline; model id/region need credentials |
+| V13 | fastembed model name and dimension (384) | **PASS** | 2026-09-19 | `BAAI/bge-small-en-v1.5`, dim 384, MIT |
 | V14 | pgvector Docker image tag for PostgreSQL 16 | **PASS** | 2026-09-19 | see below |
 | V15 | RBI holiday list for `config/holidays.yaml` | — | | Phase 5 |
 | V16 | Vertex: model enabled in Model Garden, region, quota | — | | needs GCP console + credentials |
