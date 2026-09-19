@@ -353,7 +353,8 @@ class Event(Base):
     thread_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("threads.id"), nullable=True
     )
-    search_tsv: Mapped[str] = mapped_column(TSVECTOR, Computed(_SEARCH_TSV, persisted=True))
+    #: Nullable in §3.2 (the DDL declares no NOT NULL); PostgreSQL fills it, we never write it.
+    search_tsv: Mapped[str | None] = mapped_column(TSVECTOR, Computed(_SEARCH_TSV, persisted=True))
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=_NOW)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=_NOW)
 

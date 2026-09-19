@@ -12,7 +12,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -21,6 +21,10 @@ from regthreads.db.repo._common import WAS_INSERTED, SyncResult
 
 if TYPE_CHECKING:  # config_loader imports this module for sync_to_db(); avoid the cycle at runtime
     from regthreads.config_loader import SourceConfig
+
+#: Keys inside `sources.config` written at run time, not declared in YAML (§4.2). A sync preserves
+#: them; everything else in `config` is replaced from the file.
+_RUNTIME_CONFIG_KEYS = ("degraded_until",)
 
 _SYNCED_COLUMNS = (
     "name",
@@ -33,7 +37,6 @@ _SYNCED_COLUMNS = (
     "retention",
     "is_fact_source",
     "enabled",
-    "config",
 )
 
 
@@ -60,12 +63,25 @@ def upsert_many(session: Session, configs: list[SourceConfig]) -> SyncResult:
         for c in configs
     ]
     stmt = insert(Source).values(rows)
-    # `robots_allowed` is deliberately not in _SYNCED_COLUMNS: it is discovered at fetch time, not
-    # declared in YAML, so a sync must not clear it.
+    # `config` is the one column with two owners: §4.4 fills it from YAML (selectors, params, product)
+    # while §4.2 has the circuit breaker write `degraded_until` into the same jsonb at run time. A plain
+    # `config = excluded.config` therefore erases a live breaker on the next sync — a source degraded
+    # ten minutes ago silently comes back. The YAML value wins for every key it declares, and the
+    # runtime keys are carried across.
+    preserved_runtime = func.jsonb_strip_nulls(
+        func.jsonb_build_object(*[
+            arg for key in _RUNTIME_CONFIG_KEYS for arg in (key, Source.config[key])
+        ])
+    )
+    # `robots_allowed` is deliberately not in _SYNCED_COLUMNS for the same reason: it is discovered at
+    # fetch time, not declared in YAML, so a sync must not clear it.
     stmt = stmt.on_conflict_do_update(
         index_elements=[Source.key],
         set_={col: stmt.excluded[col] for col in _SYNCED_COLUMNS}
-        | {"updated_at": dt.datetime.now(dt.UTC)},
+        | {
+            "config": stmt.excluded.config.op("||")(preserved_runtime),
+            "updated_at": dt.datetime.now(dt.UTC),
+        },
     )
     flags = session.execute(stmt.returning(WAS_INSERTED)).scalars().all()
     inserted = sum(1 for f in flags if f)

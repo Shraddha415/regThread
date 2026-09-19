@@ -19,7 +19,8 @@ import os
 import re
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal, get_args
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -31,6 +32,11 @@ _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 # Values shipped in .env.example that must never reach a live request.
 _PLACEHOLDER_EMAILS = frozenset({"you@example.com", "contact@example.com"})
 _PLACEHOLDER_API_KEYS = frozenset({"change-me-32-random-bytes"})
+
+
+#: Fields where an empty string is a meaningful value rather than "unset". Everything else treats a
+#: blank .env line as absent, so the default applies. Computed after the class body is defined.
+_STRINGISH_FIELDS: frozenset[str] = frozenset()
 
 
 class ConfigError(RuntimeError):
@@ -113,16 +119,39 @@ class Settings(BaseSettings):
     pipeline_tick_minutes: int = Field(default=10, gt=0)
 
     # ------------------------------------------------------------------ validators
-    @field_validator("llm_price_input_per_mtok", "llm_price_output_per_mtok", mode="before")
+    @model_validator(mode="before")
     @classmethod
-    def _blank_optional_number_is_none(cls, v: object) -> object:
-        """``LLM_PRICE_INPUT_PER_MTOK=`` in a .env file arrives as ``""``, not as absent.
+    def _blank_means_unset_for_non_string_fields(cls, data: Any) -> Any:
+        """``SMTP_PORT=`` in a .env file arrives as ``""``, not as absent.
 
-        Without this, an unset optional price is a validation error rather than "no override", which
-        would make the shipped .env.example unusable.
+        Pydantic then fails to parse it as an int and the whole CLI dies — including
+        ``regthreads db --help`` — with a message that never mentions .env. Blank values are therefore
+        dropped for every non-string field so the declared default applies.
+
+        Strings keep their blanks on purpose: ``CONTACT_EMAIL=`` genuinely means "not set yet", and the
+        ``require_*`` accessors depend on being able to see that.
         """
-        if isinstance(v, str) and not v.strip():
-            return None
+        if not isinstance(data, dict):
+            return data
+        return {
+            key: value
+            for key, value in data.items()
+            if not (
+                isinstance(value, str)
+                and not value.strip()
+                and key.lower() in cls.model_fields
+                and key.lower() not in _STRINGISH_FIELDS
+            )
+        }
+
+    @field_validator("tz")
+    @classmethod
+    def _tz_is_a_real_zone(cls, v: str) -> str:
+        """§13.4-10: TZ reaches ZoneInfo and APScheduler. A typo should fail at startup, not at 08:00."""
+        try:
+            ZoneInfo(v)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"TZ is not a known timezone: {v!r}") from exc
         return v
 
     @field_validator("contact_email")
@@ -219,6 +248,20 @@ class Settings(BaseSettings):
         if not key or key in _PLACEHOLDER_API_KEYS:
             raise ConfigError("API_KEY is not set; write endpoints are disabled")
         return key
+
+
+def _stringish_fields() -> frozenset[str]:
+    """Field names whose annotation is ``str`` or ``SecretStr`` (including optional forms)."""
+    names = set()
+    for name, field in Settings.model_fields.items():
+        annotation = field.annotation
+        args = get_args(annotation) or (annotation,)
+        if any(a in (str, SecretStr) for a in args):
+            names.add(name)
+    return frozenset(names)
+
+
+_STRINGISH_FIELDS = _stringish_fields()
 
 
 @lru_cache(maxsize=1)

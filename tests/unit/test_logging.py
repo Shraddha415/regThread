@@ -63,3 +63,47 @@ def test_cyclic_structures_terminate() -> None:
     node: dict[str, object] = {"name": "loop"}
     node["self"] = node
     run({"node": node})  # must return rather than recurse forever
+
+
+# =========================================================================== one format for everything
+def test_application_and_stdlib_records_share_the_json_format(capsys: pytest.CaptureFixture[str]) -> None:
+    """§NFR-6: a run must produce one machine-readable format, not JSON interleaved with plain text.
+
+    uvicorn's access log, SQLAlchemy and httpx all log through the standard library; before
+    ProcessorFormatter was wired up they bypassed the renderer entirely.
+    """
+    import json
+    import logging as stdlib_logging
+
+    from regthreads.logging import bind_run_context, clear_run_context, configure_logging, get_logger
+
+    try:
+        configure_logging("INFO", json_output=True)
+        bind_run_context(run_id="r-42")
+        get_logger("app").info("ours", api_key="shh", n=1)
+        stdlib_logging.getLogger("uvicorn.access").info("127.0.0.1 - GET /health 200")
+        lines = [ln for ln in capsys.readouterr().err.splitlines() if ln.strip()]
+
+        assert len(lines) == 2
+        ours, foreign = (json.loads(ln) for ln in lines)
+        assert ours["event"] == "ours"
+        assert ours["api_key"] == REDACTED
+        assert ours["run_id"] == "r-42"
+        # The stdlib record picks up the same timestamp, level and bound context.
+        assert foreign["event"] == "127.0.0.1 - GET /health 200"
+        assert foreign["run_id"] == "r-42"
+        assert foreign["level"] == "info"
+        assert "timestamp" in foreign
+    finally:
+        clear_run_context()
+        configure_logging("INFO", json_output=False)
+
+
+def test_console_mode_still_redacts(capsys: pytest.CaptureFixture[str]) -> None:
+    from regthreads.logging import configure_logging, get_logger
+
+    configure_logging("INFO", json_output=False)
+    get_logger("app").info("ours", token="hunter2")
+    err = capsys.readouterr().err
+    assert "hunter2" not in err
+    assert REDACTED in err

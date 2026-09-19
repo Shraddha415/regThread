@@ -188,3 +188,82 @@ def test_the_round_trip_left_nothing_behind(db_engine: Engine) -> None:
     with db_engine.connect() as conn:
         leftover = conn.execute(text("select count(*) from sources where key like 'test\\_%'")).scalar_one()
     assert leftover == 0
+
+
+# =========================================================================== column definitions
+#: SQLAlchemy type name -> the PostgreSQL type name `information_schema` reports.
+_TYPE_EQUIVALENTS = {
+    "TEXT": {"text"},
+    "VARCHAR": {"character varying", "text"},
+    "INTEGER": {"integer"},
+    "SMALLINTEGER": {"smallint"},
+    "BIGINTEGER": {"bigint"},
+    "BOOLEAN": {"boolean"},
+    "REAL": {"real"},
+    "NUMERIC": {"numeric"},
+    "DATE": {"date"},
+    "DATETIME": {"timestamp with time zone"},
+    "UUID": {"uuid"},
+    "JSONB": {"jsonb"},
+    "TSVECTOR": {"tsvector"},
+    "VECTOR": {"USER-DEFINED", "vector"},
+    "ARRAY": {"ARRAY"},
+}
+
+
+def _sqlalchemy_type_name(column: object) -> str:
+    return type(column.type).__name__.upper()  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("cls", MAPPED, ids=lambda c: c.__tablename__)
+def test_mapped_column_types_match_the_database(db_engine: Engine, cls: type[models.Base]) -> None:
+    """Names matching is not enough: a REAL mapped as Float, or a text[] mapped as Text, reads back
+    wrong or fails on write. This is the check the first version of the suite was missing."""
+    with db_engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "select column_name, data_type, udt_name from information_schema.columns "
+                "where table_schema='public' and table_name=:t"
+            ),
+            {"t": cls.__tablename__},
+        ).all()
+    db_types = {name: (data_type, udt) for name, data_type, udt in rows}
+
+    mismatches: list[str] = []
+    for column in cls.__table__.columns:
+        data_type, udt = db_types[column.name]
+        expected = _TYPE_EQUIVALENTS.get(_sqlalchemy_type_name(column))
+        if expected is None:
+            # An enum column: SQLAlchemy reports ENUM, PostgreSQL reports USER-DEFINED plus the type.
+            if _sqlalchemy_type_name(column) == "ENUM":
+                if data_type != "USER-DEFINED":
+                    mismatches.append(f"{column.name}: enum mapped but database says {data_type}")
+                continue
+            mismatches.append(f"{column.name}: unmapped SQLAlchemy type {_sqlalchemy_type_name(column)}")
+            continue
+        if data_type not in expected and udt not in expected:
+            mismatches.append(
+                f"{column.name}: model {_sqlalchemy_type_name(column)} vs database {data_type}/{udt}"
+            )
+    assert not mismatches, f"{cls.__tablename__}: " + "; ".join(mismatches)
+
+
+@pytest.mark.parametrize("cls", MAPPED, ids=lambda c: c.__tablename__)
+def test_mapped_nullability_matches_the_database(db_engine: Engine, cls: type[models.Base]) -> None:
+    """A NOT NULL column mapped as Optional is an IntegrityError waiting for Phase 1."""
+    with db_engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "select column_name, is_nullable from information_schema.columns "
+                "where table_schema='public' and table_name=:t"
+            ),
+            {"t": cls.__tablename__},
+        ).all()
+    db_nullable = {name: value == "YES" for name, value in rows}
+
+    mismatches = [
+        f"{c.name}: model nullable={c.nullable}, database nullable={db_nullable[c.name]}"
+        for c in cls.__table__.columns
+        if c.nullable != db_nullable[c.name]
+    ]
+    assert not mismatches, f"{cls.__tablename__}: " + "; ".join(mismatches)

@@ -153,3 +153,50 @@ def test_changing_a_value_updates_rather_than_duplicates(
     assert source is not None
     assert source.cadence_minutes == 999
     assert len(sources_repo.list_all(session)) == 21
+
+
+def test_sync_does_not_clear_a_live_degraded_until(
+    session: Session, repo_root: Path, db_engine: Engine
+) -> None:
+    """§4.2 writes the circuit breaker into `sources.config`, which §4.4 also fills from YAML.
+
+    A wholesale `config = excluded.config` erases a breaker that tripped ten minutes ago, silently
+    bringing a degraded source back. The YAML keys must still update.
+    """
+    bundle = load_config(repo_root / "config")
+    sync_to_db(session, bundle)
+    session.commit()
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                "update sources set config = config || '{\"degraded_until\": \"2026-09-20T12:00:00Z\"}'::jsonb "
+                "where key = 'rbi_notifications'"
+            )
+        )
+
+    sync_to_db(session, bundle)
+    session.commit()
+
+    source = sources_repo.get_by_key(session, "rbi_notifications")
+    assert source is not None
+    assert source.config["degraded_until"] == "2026-09-20T12:00:00Z"
+    assert "pdf_link_selector" in source.config, "the YAML keys must still be synced"
+
+
+def test_sync_updates_a_changed_yaml_config_key(
+    session: Session, repo_root: Path
+) -> None:
+    """Preserving runtime keys must not stop the file being authoritative for its own keys."""
+    bundle = load_config(repo_root / "config")
+    sync_to_db(session, bundle)
+    session.commit()
+
+    target = next(s for s in bundle.sources if s.key == "rbi_notifications")
+    changed = target.model_copy(update={"config": {**target.config, "pdf_link_selector": "a.new"}})
+    others = [s for s in bundle.sources if s.key != "rbi_notifications"]
+    sync_to_db(session, bundle.model_copy(update={"sources": [changed, *others]}))
+    session.commit()
+
+    source = sources_repo.get_by_key(session, "rbi_notifications")
+    assert source is not None
+    assert source.config["pdf_link_selector"] == "a.new"

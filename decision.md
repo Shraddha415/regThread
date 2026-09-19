@@ -773,3 +773,90 @@ field simplifies to an empty schema.
 
 **Why.** `anyOf` is not one of §5.6's rejected keywords; asserting its absence described the erasure bug
 as if it were the specification. The test passed *because* the code was wrong.
+
+### 2026-09-20 05:25 IST — D-062 · impl · A blank `.env` line means "unset" for every non-string setting
+
+**What.** A `model_validator(mode="before")` drops empty-string values for any field whose annotation is
+not `str`/`SecretStr`, so the declared default applies. It replaces the two-field
+`_blank_optional_number_is_none` validator. Blank **strings** are preserved on purpose —
+`CONTACT_EMAIL=` genuinely means "not set yet", and the `require_*` accessors depend on seeing that.
+
+**Why.** Confirmed: only the two price fields were handled, so `SMTP_PORT=` — a line an operator might
+plausibly blank, since `.env.example` labels the digest block "optional (Phase 4)" — raised an unhandled
+`ValidationError` out of the Typer callback and killed *every* sub-command, including
+`regthreads db --help`, with a message that never mentioned `.env`. The callback now also catches the
+error and reports `invalid configuration (check .env)` with exit 2, instead of a pydantic traceback.
+
+### 2026-09-20 05:25 IST — D-063 · impl · `TZ` is validated at construction
+
+**What.** A `field_validator` on `tz` constructs `ZoneInfo(v)` and re-raises as
+`TZ is not a known timezone: …`.
+
+**Why.** `tz` was a free string that reaches `ZoneInfo` in `cli.py` and `BlockingScheduler` in
+`scheduler.py`. A typo surfaced as a `ZoneInfoNotFoundError` from inside a scheduled job — the digest
+failing at 08:00 IST is the worst possible time to learn that `Asia/Calcutta` was misspelled.
+
+### 2026-09-20 05:25 IST — D-064 · impl · Redaction: the depth guard redacts, and namedtuples are rendered as mappings
+
+**What.** `_redact` returns `REDACTED` when it hits the depth limit rather than the raw value, and a
+namedtuple is converted with `_asdict()` before walking.
+
+**Why.** Two confirmed defects in the one component that must never be the thing that fails. The depth
+guard — added to stop a cyclic structure hanging the logger — returned the value *unmasked*, so a
+secret nested past level 6 was logged in full: a safety check that was itself a leak. And
+`type(value)(rebuilt)` raised `TypeError` on any namedtuple, because the constructor takes N positional
+fields rather than one list, and that exception escaped the processor chain into the caller. Rendering
+as a mapping fixes both and gains something the reviewer did not ask for: a namedtuple's **field names**
+become visible to the key pattern, so a `password` field is now redacted where a tuple had no keys to
+match on.
+
+### 2026-09-20 05:25 IST — D-065 · impl · One log format per run, JSON unless stderr is a terminal
+
+**What.** `configure_logging` routes standard-library records through
+`structlog.stdlib.ProcessorFormatter` with the same processor chain, and the entrypoints pass
+`json_output=json_logs or not sys.stderr.isatty()`. `create_app()` configures logging itself.
+
+**Why.** Confirmed against §NFR-6. `configure_logging` defaulted to JSON but `cli.py` passed
+`json_output=json_logs`, i.e. **False**, and `docker-compose.yml` never passes `--json-logs` — so the
+containers emitted console-rendered text, exactly contradicting the requirement and the module's own
+docstring. Verified after the fix: every line from the api and scheduler containers is JSON, including
+uvicorn's access log and APScheduler's own messages, which previously bypassed the renderer entirely.
+`create_app()` calls it because `uvicorn regthreads.api.app:app`, gunicorn and reload workers never
+touch the CLI callback and would otherwise run with the §10 redaction processor absent.
+
+### 2026-09-20 05:25 IST — D-066 · impl · `sources sync` preserves runtime keys inside `sources.config`
+
+**What.** `config` left `_SYNCED_COLUMNS`; the upsert now sets
+`config = excluded.config || jsonb_strip_nulls(jsonb_build_object('degraded_until', sources.config->'degraded_until'))`.
+
+**Why.** A confirmed data-loss path. `sources.config` has two owners: §4.4 fills it from YAML while §4.2
+has the circuit breaker write `degraded_until` into the same jsonb. A wholesale
+`config = excluded.config` therefore erased a breaker that tripped ten minutes earlier, silently
+bringing a degraded source back into rotation on the next startup sync. It had not bitten yet only
+because D-042 keeps the breaker in memory through Phase 0 — it would have bitten the moment Phase 1
+persisted it. Verified against the live database: `degraded_until` survives a sync while the YAML keys
+still update. The alternative, giving `degraded_until` its own column, would change the §3 DDL and needs
+an ADR; this does not.
+
+### 2026-09-20 05:25 IST — D-067 · test · Column types and nullability are compared, and unit tests are isolated from the environment
+
+**What.** `test_models_match_db.py` now compares each mapped column's **type** and **nullability**
+against `information_schema`, not just its name. A new `tests/unit/conftest.py` strips every
+`Settings` field name from `os.environ` for each unit test, and the two `.env.example` tests resolve
+their path from the `repo_root` fixture instead of the working directory.
+
+**Why.** Both confirmed test gaps. The schema suite claimed "the live schema must match §3 exactly"
+while comparing only names, so a `REAL` mapped as `Float` or a `text[]` mapped as `Text` would pass and
+fail later as an `IntegrityError` — the check immediately found one real mismatch, `Event.search_tsv`
+declared non-Optional against a nullable column. And `Settings(_env_file=None)` stops the *file* being
+read but not the *environment*, so a developer with `LLM_MODEL` exported got different results from CI
+while the helper's docstring promised isolation. Verified: the suite now passes with hostile values
+exported.
+
+### 2026-09-20 05:25 IST — D-068 · impl · The scheduler service uses `restart: on-failure`
+
+**What.** `docker-compose.yml` changes the scheduler from `unless-stopped` to `on-failure`.
+
+**Why.** With `SCHEDULER_ENABLED=false` the process exits 0 by design, and `unless-stopped` restarted it
+in a tight loop forever. `on-failure` leaves a deliberate clean exit alone while still restarting a real
+crash. No code change, which is why it was preferred to parking the process on a signal.

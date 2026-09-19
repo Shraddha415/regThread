@@ -47,12 +47,22 @@ _MAX_DEPTH = 6
 
 def _redact(value: Any, depth: int = 0) -> Any:
     if depth >= _MAX_DEPTH:
-        return value
+        # Redact rather than pass through: the guard exists to stop a cyclic structure hanging the
+        # logger, and returning the raw value would let a secret nested past the limit through unmasked
+        # -- turning a safety check into a leak.
+        return REDACTED
     if isinstance(value, MutableMapping):
         return {k: (REDACTED if _SECRET_KEY_RE.search(str(k)) else _redact(v, depth + 1)) for k, v in value.items()}
+    if isinstance(value, tuple) and hasattr(value, "_asdict"):
+        # A namedtuple (and anything shaped like one, e.g. urllib's ParseResult) is rendered as a
+        # mapping so its FIELD NAMES are visible to the key pattern -- a `password` field would
+        # otherwise sail through untouched, since a tuple has no keys to match on. Rebuilding it with
+        # type(value)(rebuilt) would also raise TypeError: the constructor wants N positional fields,
+        # not one list, and that exception escapes the processor chain into the caller.
+        return _redact(dict(value._asdict()), depth)
     if isinstance(value, (list, tuple)):
         rebuilt = [_redact(v, depth + 1) for v in value]
-        return type(value)(rebuilt) if isinstance(value, tuple) else rebuilt
+        return tuple(rebuilt) if isinstance(value, tuple) else rebuilt
     return value
 
 
@@ -64,14 +74,19 @@ def redact_secrets(
 
 
 def configure_logging(level: str = "INFO", *, json_output: bool = True) -> None:
-    """Install the JSON-lines logging configuration.
+    """Install the logging configuration.
 
     Call once from an entrypoint. ``json_output=False`` gives the human-readable console renderer, which
-    is what the CLI uses interactively; the containers keep JSON so logs stay machine-readable (§NFR-6).
+    is what an interactive terminal gets; everything else -- a container, a pipe, a CI log -- gets JSON,
+    because that is where logs are read by machine (§NFR-6).
+
+    Records from the standard library (uvicorn's access log, SQLAlchemy, httpx) are routed through the
+    same processor chain via :class:`structlog.stdlib.ProcessorFormatter`, so a run produces **one**
+    format rather than JSON interleaved with plain text.
     """
     numeric_level = getattr(logging, level.upper(), logging.INFO)
 
-    processors: list[structlog.typing.Processor] = [
+    shared: list[structlog.typing.Processor] = [
         structlog.contextvars.merge_contextvars,  # run_id / event_id bound by bind_run_context()
         structlog.processors.add_log_level,
         structlog.processors.TimeStamper(fmt="iso", utc=True),  # §13.4-10: logs are UTC
@@ -79,19 +94,29 @@ def configure_logging(level: str = "INFO", *, json_output: bool = True) -> None:
         structlog.processors.StackInfoRenderer(),
         structlog.processors.format_exc_info,
     ]
-    if json_output:
-        processors.append(structlog.processors.JSONRenderer())
-    else:
-        processors.append(structlog.dev.ConsoleRenderer(colors=sys.stderr.isatty()))
+    renderer: structlog.typing.Processor = (
+        structlog.processors.JSONRenderer()
+        if json_output
+        else structlog.dev.ConsoleRenderer(colors=sys.stderr.isatty())
+    )
 
     structlog.configure(
-        processors=processors,
+        processors=[*shared, structlog.stdlib.ProcessorFormatter.wrap_for_formatter],
         wrapper_class=structlog.make_filtering_bound_logger(numeric_level),
-        logger_factory=structlog.PrintLoggerFactory(file=sys.stderr),
+        logger_factory=structlog.stdlib.LoggerFactory(),
         cache_logger_on_first_use=True,
     )
-    # Route stdlib logging (uvicorn, sqlalchemy, httpx) through the same handler and level.
-    logging.basicConfig(format="%(message)s", stream=sys.stderr, level=numeric_level, force=True)
+
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(
+        structlog.stdlib.ProcessorFormatter(
+            foreign_pre_chain=shared,
+            processors=[structlog.stdlib.ProcessorFormatter.remove_processors_meta, renderer],
+        )
+    )
+    root = logging.getLogger()
+    root.handlers = [handler]
+    root.setLevel(numeric_level)
 
 
 def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:

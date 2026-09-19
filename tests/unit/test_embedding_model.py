@@ -37,5 +37,6 @@ def test_the_ddl_column_width_matches_the_model() -> None:
     assert int(match.group(1)) == EXPECTED_DIM
 
 
-def test_the_env_example_ships_the_same_model() -> None:
-    assert Settings(_env_file=".env.example").embed_model == "BAAI/bge-small-en-v1.5"  # type: ignore[call-arg]
+def test_the_env_example_ships_the_same_model(repo_root: Path) -> None:
+    settings = Settings(_env_file=repo_root / ".env.example")  # type: ignore[call-arg]
+    assert settings.embed_model == "BAAI/bge-small-en-v1.5"

@@ -7,6 +7,7 @@ a scheduled run are the same code path (§2.3). Commands are added as their phas
 from __future__ import annotations
 
 import datetime as dt
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
@@ -43,7 +44,14 @@ def main(
     """Process-wide setup, run before every command."""
     # Export .env for variables the application never reads itself but LiteLLM does (§5.6, D-012).
     load_dotenv_into_environ()
-    configure_logging(get_settings().log_level, json_output=json_logs)
+    try:
+        settings = get_settings()
+    except Exception as exc:  # a malformed .env must name itself, not dump a pydantic traceback
+        typer.secho(f"invalid configuration (check .env):\n{exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    # §NFR-6: containers emit JSON. A tty gets the readable renderer; anything else -- a container, a
+    # pipe, a CI log -- gets JSON, because that is where the logs are read by machine.
+    configure_logging(settings.log_level, json_output=json_logs or not sys.stderr.isatty())
 
 
 def _repo_root() -> Path:
@@ -263,8 +271,9 @@ def serve(
     settings = get_settings()
     uvicorn.run(
         "regthreads.api.app:app",
-        host=host or settings.api_host,
-        port=port or settings.api_port,
+        # `is None`, not `or`: --port 0 and --host "" are meaningful values, not absences.
+        host=settings.api_host if host is None else host,
+        port=settings.api_port if port is None else port,
         reload=reload,
         log_config=None,  # structlog owns logging (§NFR-6)
     )

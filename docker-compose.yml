@@ -71,7 +71,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    restart: unless-stopped
+    # on-failure, not unless-stopped: with SCHEDULER_ENABLED=false the process exits 0 by design, and
+    # unless-stopped would restart it in a tight loop forever. A real crash still exits non-zero and is
+    # still restarted.
+    restart: on-failure
 
 volumes:
   pgdata:

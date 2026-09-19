@@ -8,6 +8,7 @@ phases.
 from __future__ import annotations
 
 import datetime as dt
+import sys
 from typing import Any
 
 from fastapi import FastAPI
@@ -17,7 +18,8 @@ from sqlalchemy import text
 from regthreads import __version__
 from regthreads.db.engine import session
 from regthreads.db.repo import pipeline_state
-from regthreads.logging import get_logger
+from regthreads.logging import configure_logging, get_logger
+from regthreads.settings import get_settings, load_dotenv_into_environ
 
 log = get_logger(__name__)
 
@@ -53,6 +55,13 @@ def _health() -> tuple[int, dict[str, Any]]:
 
 
 def create_app() -> FastAPI:
+    # Also done by the CLI callback, but repeated here so the guarantee holds however the ASGI app is
+    # started -- `uvicorn regthreads.api.app:app`, gunicorn, or a reload worker never touch the CLI, and
+    # would otherwise run with the §10 redaction processor absent.
+    load_dotenv_into_environ()
+    settings = get_settings()
+    configure_logging(settings.log_level, json_output=not sys.stderr.isatty())
+
     app = FastAPI(
         title="RegThreads",
         version=__version__,

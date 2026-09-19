@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -154,10 +156,10 @@ def test_secrets_do_not_leak_through_repr() -> None:
 
 
 # ---------------------------------------------------------------- .env.example round-trip
-def test_env_example_parses_as_shipped() -> None:
+def test_env_example_parses_as_shipped(repo_root: Path) -> None:
     """The template a new developer copies must validate unmodified, or the first run fails on a
     config error rather than on the thing they were actually trying to do."""
-    s = Settings(_env_file=".env.example")  # type: ignore[call-arg]
+    s = Settings(_env_file=repo_root / ".env.example")  # type: ignore[call-arg]
     assert s.llm_model == ""  # VERIFY: no guessed model id ships in the template
     assert s.contact_email == ""  # OWNER must supply one before any fetch
     assert s.llm_price_input_per_mtok is None
