@@ -1,0 +1,59 @@
+# BLUEPRINT §9 / §13.5: ruff, mypy, pytest (unit + integration against postgres), pip-audit.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # §13.4-9: unit tests never touch the network; integration tests use this service DB.
+  DATABASE_URL: postgresql+psycopg://regthreads:regthreads@localhost:5432/regthreads
+  CONTACT_EMAIL: ci@example.invalid
+  API_KEY: ci-only-not-a-secret-0123456789abcdef
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        # Appendix A V14 — tag verified on Docker Hub 2026-09-19.
+        image: pgvector/pgvector:0.8.6-pg16-bookworm
+        env:
+          POSTGRES_USER: regthreads
+          POSTGRES_PASSWORD: regthreads
+          POSTGRES_DB: regthreads
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U regthreads"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install tesseract (OCR, §1.1 system packages)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - run: uv sync --all-extras --frozen
+
+      - name: ruff
+        run: uv run ruff check .
+
+      - name: mypy
+        run: uv run mypy src
+
+      - name: pytest
+        run: uv run pytest -q
+
+      - name: pip-audit
+        run: uv run pip-audit --strict
