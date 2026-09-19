@@ -80,4 +80,26 @@ data/              raw documents (gitignored)
 
 ## Current phase
 
-Update this line as phases complete: **Phase 0 — Foundation and source probe** (§12). Definition of Done: `docker compose up` → `/health` 200; `sources probe --all` completes; fixtures exist for RBI, SEBI and ≥ 2 NPCI pages; `llm probe` passes with the configured Vertex model; every Appendix A VERIFY row has a recorded outcome in `docs/source-notes.md`.
+**Phase 0 — Foundation and source probe** (§12). Every task that can be done without an owner-supplied
+input is done and verified; two Definition-of-Done items are gated on the owner.
+
+Done and checked end to end:
+
+- `docker compose up` → `/health` **200** `{"status":"ok","db":"ok","last_pipeline_tick":null}`
+- `db upgrade` → the §3 schema, 21 tables / 15 enums / 59 indexes; `downgrade base` → `upgrade head`
+  reproduces it exactly and a second `upgrade` is a no-op
+- `sources sync` → 21 sources (16 enabled), 19 companies, 51 entity types; second run inserts nothing
+- `PoliteClient` (§4.2) and `sources probe` built, with offline tests
+- `extract/llm/{client,caps}.py` and `llm probe` built, with offline tests
+- Appendix A: **V13** and **V14** PASS, **V12** partial (library facts resolved; model id and region
+  need credentials), **V8** researched with a recommendation — see `docs/source-notes.md`
+
+Blocked on the owner:
+
+- `CONTACT_EMAIL` — `sources probe --all` refuses to run without a real address (NFR-4), which gates
+  V1–V7, V10, V11 and the RBI/SEBI/NPCI fixtures
+- Vertex AI service-account key, `VERTEXAI_PROJECT`, region and the enabled model — gates `llm probe`,
+  V12's model half and V16
+- the BSE Terms-of-Use ruling (A-4 / V8); `bse_announcements` ships `enabled: false` meanwhile
+
+Do not start Phase 1 until the first two are resolved and the DoD is met.
