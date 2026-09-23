@@ -14,17 +14,17 @@ unresolved and must not be hardcoded.
 
 | # | Item | Status | Checked | Note |
 |---|---|---|---|---|
-| V1  | RBI notifications RSS URL | — | | |
-| V2  | RBI press releases RSS URL | — | | |
-| V3  | RBI circular index: selector, pagination, "Meant For" | — | | |
-| V4  | RBI drafts page path | — | | |
-| V5  | RBI landing → PDF selectors (both site generations) | — | | |
-| V6  | SEBI feed paths → doc_kind; body selector | — | | |
-| V7  | NPCI per-product page URLs, item selector, year tabs | — | | |
-| V8  | BSE Terms of Use; endpoint, fields, attachment base | — | | needs an owner decision (A-4) |
+| V1  | RBI notifications RSS URL | **FAIL** | 2026-09-24 | HTTP 418 to a self-identifying User-Agent |
+| V2  | RBI press releases RSS URL | **FAIL** | 2026-09-24 | HTTP 418, same as V1 |
+| V3  | RBI circular index: selector, pagination, "Meant For" | **FAIL** | 2026-09-24 | HTTP 418; page never retrieved, so selectors are still unknown |
+| V4  | RBI drafts page path | **FAIL** | 2026-09-24 | HTTP 418 |
+| V5  | RBI landing → PDF selectors (both site generations) | — | | blocked by V1-V4: no RBI page has been retrieved |
+| V6  | SEBI feed paths → doc_kind; body selector | **PARTIAL** | 2026-09-24 | feed PASS, 30 items; `/enforcement/recovery-proceedings/` was unmapped and has been added; body selector still unverified (needs a landing page) |
+| V7  | NPCI per-product page URLs, item selector, year tabs | **FAIL** | 2026-09-24 | 200, but the pages are React SPA shells with zero anchors — CSS selectors cannot work |
+| V8  | BSE Terms of Use; endpoint, fields, attachment base | **FAIL** | 2026-09-24 | terms forbid automated collection; the official RSS feed is also 403 to a polite client. Source stays disabled |
 | V9  | Watchlist scrip codes (esp. Groww, Pine Labs) | — | | |
-| V10 | Editorial feed URLs | — | | |
-| V11 | Reddit search `.rss` params, UA, rate limits | — | | |
+| V10 | Editorial feed URLs | **PARTIAL** | 2026-09-24 | Medianama PASS (10), Finshots PASS (15), Entrackr 404 |
+| V11 | Reddit search `.rss` params, UA, rate limits | **FAIL** | 2026-09-24 | reddit.com robots.txt disallows these paths for a generic crawler; refused by our own check |
 | V12 | LiteLLM capabilities and Vertex model ids | **PARTIAL** | 2026-09-19 | library facts resolved offline; model id/region need credentials |
 | V13 | fastembed model name and dimension (384) | **PASS** | 2026-09-19 | `BAAI/bge-small-en-v1.5`, dim 384, MIT |
 | V14 | pgvector Docker image tag for PostgreSQL 16 | **PASS** | 2026-09-19 | see below |
