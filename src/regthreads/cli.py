@@ -161,25 +161,27 @@ def sources_probe(
     if not key and not probe_all:
         raise typer.BadParameter("give a source key, or --all")
 
-    settings = get_settings()
-    try:
-        contact = settings.require_contact_email()
-    except Exception as exc:
-        typer.secho(str(exc), fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=2) from exc
-
     try:
         bundle = load_config()
     except ConfigError as exc:
         typer.secho(f"config invalid: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
 
+    # Resolve what the operator typed before complaining about configuration they did not: a typo'd
+    # source key reported as "CONTACT_EMAIL must be set" sends them to fix the wrong thing.
     if key:
         selected = [s for s in bundle.sources if s.key == key]
         if not selected:
             raise typer.BadParameter(f"no source named {key!r}")
     else:
         selected = [s for s in bundle.sources if s.enabled or include_disabled]
+
+    settings = get_settings()
+    try:
+        contact = settings.require_contact_email()
+    except Exception as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
 
     root = _repo_root()
     target = fixtures_dir or (root / "tests" / "fixtures")

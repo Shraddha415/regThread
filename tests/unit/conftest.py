@@ -11,7 +11,7 @@ from collections.abc import Iterator
 
 import pytest
 
-from regthreads.settings import Settings
+from regthreads.settings import Settings, reset_settings_cache
 
 
 @pytest.fixture(autouse=True)
@@ -20,4 +20,8 @@ def isolate_settings_environment(monkeypatch: pytest.MonkeyPatch) -> Iterator[No
     for name in Settings.model_fields:
         monkeypatch.delenv(name.upper(), raising=False)
         monkeypatch.delenv(name.lower(), raising=False)
+    # get_settings() is lru_cached for the life of the process (D-011), so without this a test that
+    # writes its own .env silently gets whatever an earlier test constructed.
+    reset_settings_cache()
     yield
+    reset_settings_cache()
