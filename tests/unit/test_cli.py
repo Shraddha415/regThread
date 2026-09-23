@@ -91,3 +91,22 @@ def test_an_unknown_source_key_is_reported(tmp_path: Path) -> None:
     result = runner.invoke(app, ["sources", "probe", "not_a_source"])
     assert result.exit_code != 0
     assert "not_a_source" in result.output
+
+
+# =========================================================================== provider credentials
+def test_llm_probe_names_the_missing_gemini_key(tmp_path: Path) -> None:
+    """A missing credential should be reported by name, not relayed as a provider 401."""
+    (tmp_path / ".env").write_text("LLM_MODEL=gemini/gemini-2.5-flash\n")
+    result = runner.invoke(app, ["llm", "probe"])
+    assert result.exit_code == 2
+    assert "GEMINI_API_KEY is not set" in result.output
+    assert "aistudio.google.com" in result.output
+
+
+def test_llm_probe_names_the_missing_vertex_credential(tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text(
+        "LLM_MODEL=vertex_ai/gemini-2.5-flash\nVERTEXAI_PROJECT=p\nVERTEXAI_LOCATION=us-east5\n"
+    )
+    result = runner.invoke(app, ["llm", "probe"])
+    assert result.exit_code == 2
+    assert "GOOGLE_APPLICATION_CREDENTIALS is not set" in result.output

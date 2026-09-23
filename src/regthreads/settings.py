@@ -33,6 +33,17 @@ _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _PLACEHOLDER_EMAILS = frozenset({"you@example.com", "contact@example.com"})
 _PLACEHOLDER_API_KEYS = frozenset({"change-me-32-random-bytes"})
 
+#: The environment variable LiteLLM authenticates each provider with. These are never declared as
+#: settings fields and their values are never read (§13.4-7) — only their presence is checked, so a
+#: missing credential is reported by name instead of surfacing as an opaque provider error.
+#: Several providers accept more than one name; the first is the one we tell the operator to set.
+PROVIDER_CREDENTIAL_ENV: dict[str, tuple[str, ...]] = {
+    "gemini": ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
+    "vertex_ai": ("GOOGLE_APPLICATION_CREDENTIALS",),
+    "anthropic": ("ANTHROPIC_API_KEY",),
+    "openai": ("OPENAI_API_KEY",),
+}
+
 
 #: Fields where an empty string is a meaningful value rather than "unset". Everything else treats a
 #: blank .env line as absent, so the default applies. Computed after the class body is defined.
@@ -232,6 +243,25 @@ class Settings(BaseSettings):
                 "(it goes into the outbound User-Agent — docs/SYSTEM_DESIGN.md §4.2)"
             )
         return self.contact_email
+
+    def missing_provider_credential(self, model: str | None = None) -> str | None:
+        """The credential variable LiteLLM will need but cannot find, or ``None``.
+
+        Presence only: the value is never read, never stored and never passed anywhere (§13.4-7).
+        LiteLLM authenticates itself from the process environment; this exists so that
+        ``regthreads llm probe`` can say *"GEMINI_API_KEY is not set"* instead of relaying whichever
+        401 the provider happens to return.
+
+        Args:
+            model: check this model instead of ``LLM_MODEL`` — used by ``llm probe --model``, which
+                screens a candidate before anything is written to ``.env``.
+        """
+        target = model or self.llm_model
+        provider = target.split("/", 1)[0] if "/" in target else ""
+        candidates = PROVIDER_CREDENTIAL_ENV.get(provider)
+        if not candidates:
+            return None
+        return None if any(os.environ.get(name) for name in candidates) else candidates[0]
 
     def require_llm_model(self) -> str:
         """§5.6: resolved at the LLM boundary, so Phase 0 can run before a model has been chosen."""

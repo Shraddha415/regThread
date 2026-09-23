@@ -1014,3 +1014,46 @@ feeds are paywalled and `/news/economy/` is macro rather than payments/lending; 
 on `/robots.txt` itself, so neither its crawl policy nor its RSS index could be observed. Third-party
 aggregators recite a `/rss/` URL pattern, and §13.4-11 exists precisely to stop that being hardcoded —
 ET covers the same beat, so the gap costs little.
+
+### 2026-09-24 IST — D-079 · setup · The LLM route switches to `gemini/` (Google AI Studio)
+
+**What.** On the owner's instruction, the first deployment targets LiteLLM's **`gemini/`** provider
+instead of `vertex_ai/`. `.env.example` documents both routes and the three priced candidates;
+`LLM_MODEL` stays empty until the probe passes.
+
+**Why.** It removes four owner-side prerequisites from the critical path — service-account JSON, GCP
+project, serving region, and Model Garden enablement (Appendix A V16 disappears entirely) — and leaves
+one: a `GEMINI_API_KEY` from Google AI Studio, free tier. A-6 anticipated exactly this: *"the model is a
+config string and no provider SDK is imported"*, so the switch is a `.env` change and touched no call
+site. Verified offline that it is a real option rather than a hopeful one: all three candidate models
+support native JSON-schema output and prompt caching, and all three are priced by LiteLLM, so
+`cost_source` will be `litellm` and no `LLM_PRICE_*` override is required. At §NFR-2's 50 items/day the
+cheapest projects to **~$1.62/month** against §NFR-3's $10 cap.
+
+Note for the record: the owner's phrasing was "no vertex key needed", which is true — but a
+**`GEMINI_API_KEY` is still required**. That is stated plainly rather than assumed away.
+
+### 2026-09-24 IST — D-080 · impl · A missing provider credential is reported by name, and never becomes a setting
+
+**What.** `Settings.missing_provider_credential(model=None)` maps a provider prefix to the environment
+variable LiteLLM authenticates with (`gemini` → `GEMINI_API_KEY`, accepting `GOOGLE_API_KEY` as the
+alias LiteLLM also honours) and returns its name when absent. `llm probe` checks it — for `--model`
+candidates too — and prints *"GEMINI_API_KEY is not set… create one at aistudio.google.com/apikey"*.
+
+**Why.** §13.4-7 keeps provider credentials out of application code, so none of them is a `Settings`
+field — a test asserts that. But "not a field" previously meant the first failure an operator saw was
+whatever 401 the provider returned, on the one command most likely to be run before the credential
+exists. Checking **presence only** — never the value, never stored, never passed on — gives an
+actionable message while keeping the secret out of the application object entirely, the same way
+`GOOGLE_APPLICATION_CREDENTIALS` is handled.
+
+### 2026-09-24 IST — D-081 · test · Unit tests clear provider credentials, not just `Settings` fields
+
+**What.** `tests/unit/conftest.py` also strips every variable in `PROVIDER_CREDENTIAL_ENV`.
+
+**Why.** Found by two failing tests. `load_dotenv_into_environ()` — which the Typer callback runs — exports
+the repo's own `.env` into `os.environ` for the **rest of the pytest process**, so a CLI test leaked
+`GOOGLE_APPLICATION_CREDENTIALS` into every test that ran after it and a credential-absence assertion
+passed or failed depending on file order. The isolation fixture covered `Settings` fields only, and
+these deliberately are not fields. Verified by running the CLI tests first and the settings tests
+second.

@@ -496,3 +496,42 @@ Reddit's own comments point at the sanctioned routes: the OAuth API under the De
 Reddit for Researchers. Re-enabling means registering an app and accepting those terms — a design
 decision with credentials attached, so it wants an ADR rather than a config toggle. The three sources
 ship `enabled: false`.
+
+---
+
+## V12 (Gemini route) — resolved offline, except the key itself — 2026-09-24
+
+The owner chose the **`gemini/`** route (Google AI Studio) over `vertex_ai/`, which removes the service
+account, the GCP project, the region and the Model Garden enablement from the critical path. It does
+**not** remove the need for a credential: LiteLLM authenticates the `gemini/` provider with
+**`GEMINI_API_KEY`** (or `GOOGLE_API_KEY`), obtainable free at <https://aistudio.google.com/apikey>.
+
+Measured against the installed LiteLLM 1.101.0 — reading its price map and capability helpers, not
+guessing:
+
+| Candidate | `response_format` schema | Prompt caching | Price source | in / out per Mtok | Est. at 50 items/day |
+|---|---|---|---|---|---|
+| `gemini/gemini-2.5-flash-lite` | native | yes | litellm | $0.10 / $0.40 | **~$1.62/month** |
+| `gemini/gemini-3.1-flash-lite` | native | yes | litellm | $0.25 / $1.50 | ~$4.95/month |
+| `gemini/gemini-2.5-flash` | native | yes | litellm | $0.30 / $2.50 | ~$7.20/month |
+
+Estimates use §5.6's request shape: 6,000 input tokens (`LLM_MAX_INPUT_CHARS=24000` ÷ 4) plus
+`LLM_MAX_OUTPUT_TOKENS=1200`, at §NFR-2's design point of ≤50 regulator items/day. All three fit
+§NFR-3's $10/month cap; all three are priced by LiteLLM, so **no `LLM_PRICE_*` override is needed** and
+`cost_source` will be `litellm`.
+
+`nullable_style_for()` returns `flag` for these, so `simplify_schema` emits
+`{"type": "string", "nullable": true}` rather than a `["string","null"]` union — confirmed on the probe
+schema. That is the Gemini form §5.6 flagged as VERIFY, and it is what the code already produces.
+
+**Still unresolved:** whether the live API accepts our `response_format: json_schema` payload with
+`strict: true`, whether `cache_control: ephemeral` is honoured, the real latency, and the actual
+returned `cost_source`. All four are exactly what `regthreads llm probe` reports, and it is one command
+away:
+
+```bash
+# put GEMINI_API_KEY=... in .env, then
+uv run regthreads llm probe --model gemini/gemini-2.5-flash-lite --write-notes
+```
+
+§13.4-11 keeps `LLM_MODEL` empty in `.env.example` until that probe records a PASS.

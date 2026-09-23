@@ -233,6 +233,18 @@ def llm_probe(
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
 
+    missing = settings.missing_provider_credential(target)
+    if missing:
+        typer.secho(
+            f"{missing} is not set, so LiteLLM cannot authenticate to the "
+            f"'{target.split('/', 1)[0]}' provider.",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        if missing == "GEMINI_API_KEY":
+            typer.secho("Create one at https://aistudio.google.com/apikey and put it in .env.", err=True)
+        raise typer.Exit(code=2)
+
     root = _repo_root()
     text = document.read_text(encoding="utf-8") if document else default_document(root)
 

@@ -170,3 +170,43 @@ def test_env_example_parses_as_shipped(repo_root: Path) -> None:
 @pytest.mark.parametrize("blank", ["", "   "])
 def test_blank_price_override_reads_as_no_override(blank: str) -> None:
     assert make(llm_price_input_per_mtok=blank, llm_price_output_per_mtok=blank).llm_price_input_per_mtok is None
+
+
+# ---------------------------------------------------------------- provider credentials (§13.4-7)
+def test_provider_credentials_are_never_settings_fields() -> None:
+    """The credential itself must not live on the settings object; only its *presence* is checked."""
+    for name in ("gemini_api_key", "google_application_credentials", "anthropic_api_key", "openai_api_key"):
+        assert name not in Settings.model_fields
+
+
+@pytest.mark.parametrize(
+    ("model", "expected"),
+    [
+        ("gemini/gemini-2.5-flash", "GEMINI_API_KEY"),
+        ("vertex_ai/gemini-2.5-flash", "GOOGLE_APPLICATION_CREDENTIALS"),
+        ("anthropic/claude-haiku-4-5", "ANTHROPIC_API_KEY"),
+        ("", None),
+        ("someprovider/model", None),
+    ],
+)
+def test_the_missing_credential_is_named_per_provider(model: str, expected: str | None) -> None:
+    s = make(llm_model=model, vertexai_project="p", vertexai_location="l")
+    assert s.missing_provider_credential() == expected
+
+
+def test_a_present_credential_reports_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "not-a-real-key")
+    assert make(llm_model="gemini/gemini-2.5-flash").missing_provider_credential() is None
+
+
+def test_the_credential_check_accepts_the_google_api_key_alias(monkeypatch: pytest.MonkeyPatch) -> None:
+    """LiteLLM honours GOOGLE_API_KEY as well as GEMINI_API_KEY; either satisfies the check."""
+    monkeypatch.setenv("GOOGLE_API_KEY", "not-a-real-key")
+    assert make(llm_model="gemini/gemini-2.5-flash").missing_provider_credential() is None
+
+
+def test_the_credential_check_can_target_a_candidate_model() -> None:
+    """`llm probe --model <candidate>` screens before anything is written to .env."""
+    s = make()  # LLM_MODEL unset
+    assert s.missing_provider_credential() is None
+    assert s.missing_provider_credential("gemini/gemini-2.5-flash") == "GEMINI_API_KEY"
