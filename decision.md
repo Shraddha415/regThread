@@ -921,3 +921,19 @@ engineering one. The mitigation is already in the design: §9 confines PDF text 
 two-column circulars where PyMuPDF is genuinely better) stays a one-file change. **The owner should
 either accept AGPL on the record because v1 is private, or decide now to avoid PyMuPDF**, since Phase 2
 is where `parse/pdf.py` gets written and the cost of switching only grows.
+
+### 2026-09-24 IST — D-073 · spec · Correction: BSE's official RSS feed is **also** unusable, so no BSE source is added
+
+**What.** The BSE research recommended replacing the unofficial JSON endpoint with BSE's own
+Corporate Announcements RSS feed. Measured on 2026-09-24, that feed returns **HTTP 403** to a
+self-identifying User-Agent — with and without a proper `Accept` header. `bse_announcements` stays
+disabled and **no replacement source is added**.
+
+**Why this is recorded as a correction rather than quietly dropped.** The earlier recommendation was
+made on the strength of BSE's own words ("subscribe… without having to visit the website repeatedly")
+and was reported to the owner as the easy answer. It was wrong in one respect I had not tested: BSE's
+edge blocks on the User-Agent, so even the channel BSE advertises for automated retrieval is closed to
+a client that says who it is. The only way through is to present a browser User-Agent, which is the
+precise behaviour that made the unofficial endpoint unacceptable in the first place — so the compliant
+option and the working option do not overlap. The company layer falls back to §4.3's stated plan for
+exactly this case: newsroom feeds plus RBI press releases.

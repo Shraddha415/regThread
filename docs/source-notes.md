@@ -297,3 +297,38 @@ activity, so this can be probed as soon as the owner says so.
 | `reddit_developersindia` | V11 | **FAIL** |  |  |  |  | RobotsDisallowed: robots.txt disallows https://www.reddit.com/r/developersindia/search.rss?q=UPI+OR+RBI+OR+NPCI+OR+fintech&restrict_sr=on&sort=new&t=week |
 
 Not resolvable by this command: V12, V13, V14, V15, V16, V8, V9 — see the register above.
+
+---
+
+## V8 follow-up — BSE's **official** RSS feed is also closed to a polite client — FAIL
+
+Checked 2026-09-24, after the Terms-of-Use research above recommended using BSE's own announcements
+feed instead of the unofficial JSON endpoint.
+
+```
+GET https://www.bseindia.com/data/xml/announcements.aspx
+  User-Agent: regthreads/0.1.0 (contact: <CONTACT_EMAIL>)
+  -> HTTP 403
+
+same URL, adding  Accept: application/rss+xml, application/xml;q=0.9, */*;q=0.8
+  -> HTTP 403
+```
+
+The block is on the **User-Agent**, not on a missing header: the same edge returned 200 to a browser
+User-Agent during the Terms-of-Use research and 403 to a self-identifying one, including on
+`/robots.txt` itself.
+
+**This corrects the recommendation recorded above.** The official feed was proposed as the compliant
+alternative to the unofficial endpoint; it is not usable either, because reaching it requires
+presenting a browser User-Agent, which is exactly the thing §NFR-4 forbids and the thing that made the
+JSON endpoint unacceptable. There is no route to BSE data that is both technically open and consistent
+with this project's own politeness rules.
+
+**Consequence.** `bse_announcements` stays `enabled: false`, and the company layer falls back to what
+§4.3 originally specified for this case: *"rely on newsroom feeds + RBI press releases for the company
+layer."* No new BSE source is added.
+
+**If the owner wants BSE coverage**, the remaining honest options are, in order of cost: ask BSE for the
+"express written consent" its terms require (the Data Products line is 022 2272 8145/8159/8078); license
+the feed (₹5,00,000/year end-of-day per the Nov-2025 pricing sheet); or accept the gap. Impersonating a
+browser is not on the list.
