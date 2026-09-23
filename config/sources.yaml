@@ -79,6 +79,9 @@ sources:
         "/legal/master-circulars/": master_circular
         "/media-and-notifications/press-releases/": press_release
         "/enforcement/orders/": order
+        # Observed in the live feed by `sources probe` on 2026-09-24: 12 of 30 items were
+        # /enforcement/recovery-proceedings/, which §4.4 does not map. They are enforcement orders.
+        "/enforcement/recovery-proceedings/": order
       body_selector: "div.circular-body, article"           # VERIFY
 
   - key: npci_upi
