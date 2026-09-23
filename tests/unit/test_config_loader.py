@@ -31,10 +31,37 @@ def test_the_shipped_config_loads_and_cross_validates(repo_root: Path) -> None:
 
 
 def test_sources_needing_verification_ship_disabled(repo_root: Path) -> None:
-    """A-4/V8 for BSE, and the sources whose URL is still a placeholder."""
+    """Sources that are blocked, unverified, or forbidden must not ship enabled.
+
+    The reasons differ and are worth keeping distinct: BSE is A-4/V8 (terms plus a 403 on the official
+    feed); Moneycontrol still has a placeholder URL because its robots.txt 403s; the three Reddit
+    sources are refused by `Disallow: /`; npci_netc and npci_bbps are §4.3's own v1 defaults.
+    `editorial_et` is deliberately absent — its feed was verified on 2026-09-24 and it is now enabled.
+    """
     by_key = {s.key: s for s in load_config(repo_root / "config").sources}
-    for key in ("bse_announcements", "npci_netc", "npci_bbps", "editorial_moneycontrol", "editorial_et"):
-        assert by_key[key].enabled is False, f"{key} must ship disabled until its VERIFY row is resolved"
+    must_be_off = (
+        "bse_announcements",
+        "npci_netc",
+        "npci_bbps",
+        "editorial_moneycontrol",
+        "reddit_indiainvestments",
+        "reddit_fintech",
+        "reddit_developersindia",
+    )
+    for key in must_be_off:
+        assert by_key[key].enabled is False, f"{key} must ship disabled"
+    assert by_key["editorial_et"].enabled is True, "the ET feed was verified; it should be enabled"
+
+
+def test_no_reddit_source_is_enabled(repo_root: Path) -> None:
+    """§13.4: robots.txt is honoured. reddit.com/robots.txt is `User-agent: *` / `Disallow: /`.
+
+    Re-enabling means the OAuth API and accepting Reddit's Developer Terms — a design decision that
+    wants an ADR, so a stray `enabled: true` here should fail loudly.
+    """
+    for source in load_config(repo_root / "config").sources:
+        if source.key.startswith("reddit_"):
+            assert source.enabled is False, f"{source.key} is enabled but robots.txt forbids it"
 
 
 def test_no_source_url_is_still_a_placeholder_while_enabled(repo_root: Path) -> None:

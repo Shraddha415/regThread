@@ -97,8 +97,10 @@ def test_disabled_sources_survive_the_round_trip(
     session.commit()
 
     enabled = {s.key for s in sources_repo.list_enabled(session)}
-    for key in ("bse_announcements", "npci_netc", "npci_bbps", "editorial_moneycontrol", "editorial_et"):
+    for key in ("bse_announcements", "npci_netc", "npci_bbps", "editorial_moneycontrol"):
         assert key not in enabled
+    for key in ("reddit_indiainvestments", "reddit_fintech", "reddit_developersindia"):
+        assert key not in enabled, "robots.txt forbids Reddit; the flag must survive the round trip"
 
     assert companies_repo.get_by_key(session, "groww") is not None
     with_codes = {c.key for c in companies_repo.list_with_scrip_codes(session)}
