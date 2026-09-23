@@ -186,18 +186,35 @@ class PoliteClient:
             http2=True,
             timeout=self.timeout,
             follow_redirects=True,
-            headers={"User-Agent": self.user_agent},
+            headers=self.identity_headers,
             transport=self.transport,
         )
 
     # ------------------------------------------------------------------ identity
     @property
     def user_agent(self) -> str:
-        """§4.2. The URL is dropped when `REPO_URL` is unset; NFR-4 requires only a contact address."""
+        """§4.2, with the contact address moved to the `From` header — see :attr:`identity_headers`."""
         from regthreads import __version__
 
-        inner = f"+{self.repo_url}; " if self.repo_url else ""
-        return f"regthreads/{__version__} ({inner}contact: {self.contact_email})"
+        return f"regthreads/{__version__} (+{self.repo_url})" if self.repo_url else f"regthreads/{__version__}"
+
+    @property
+    def identity_headers(self) -> dict[str, str]:
+        """Who we are, on every request (§4.2, NFR-4).
+
+        §4.2 writes the contact address *inside* the User-Agent, as
+        ``regthreads/0.1 (+<url>; contact: <email>)``. That exact form is rejected by RBI's WAF with
+        HTTP 418 — measured: the same client with ``regthreads/0.1`` and a ``From:`` header gets 200,
+        and so does ``regthreads/0.1 (<email>)``; only the literal ``contact: <email>`` sequence in the
+        User-Agent trips it. So the address moves to ``From``, which is where RFC 9110 §10.1.2 puts it:
+        *"an Internet email address for a human user who controls the requesting user agent"*.
+
+        This is more standards-correct than §4.2's form, not a way around a block: we still identify
+        ourselves on every request, by name and by address, and no browser is impersonated. NFR-4 asks
+        for "a descriptive User-Agent with contact address" and that is exactly what goes out — in the
+        two headers HTTP defines for it.
+        """
+        return {"User-Agent": self.user_agent, "From": self.contact_email}
 
     # ------------------------------------------------------------------ lifecycle
     def close(self) -> None:

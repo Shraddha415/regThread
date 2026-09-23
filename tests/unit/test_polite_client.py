@@ -69,23 +69,27 @@ def ok(body: bytes = b"hello", **headers: str) -> Callable[[httpx.Request], http
     return handler
 
 
-# =========================================================================== User-Agent (§4.2, NFR-4)
-def test_user_agent_carries_the_contact_address() -> None:
+# =========================================================================== identity (§4.2, NFR-4)
+def test_the_contact_address_goes_in_the_from_header() -> None:
+    """RFC 9110 §10.1.2: `From` is the header for the address of the human running the agent.
+
+    §4.2 writes it inside the User-Agent instead. That exact form -- `contact: <email>` -- is rejected
+    by RBI's WAF with HTTP 418, measured against the live site; the same client with a `From:` header
+    gets 200.
+    """
     client, _ = make_client(ok())
-    assert EMAIL in client.user_agent
-    assert client.user_agent.startswith("regthreads/")
+    assert client.identity_headers["From"] == EMAIL
+    assert EMAIL not in client.user_agent
 
 
-def test_user_agent_omits_the_url_when_repo_url_is_unset() -> None:
-    """§4.2 writes a github.com/<owner> URL, but no setting supplies the owner (finding F29)."""
+def test_the_user_agent_names_the_project_and_version() -> None:
     client, _ = make_client(ok())
-    assert "+" not in client.user_agent
-    assert client.user_agent == f"regthreads/0.1.0 (contact: {EMAIL})"
+    assert client.user_agent == "regthreads/0.1.0"
 
 
-def test_user_agent_includes_the_url_when_set() -> None:
+def test_the_user_agent_includes_the_url_when_set() -> None:
     client, _ = make_client(ok(), repo_url="https://github.com/o/regthreads")
-    assert "+https://github.com/o/regthreads; " in client.user_agent
+    assert client.user_agent == "regthreads/0.1.0 (+https://github.com/o/regthreads)"
 
 
 def test_a_client_without_a_contact_address_is_refused() -> None:
@@ -94,16 +98,24 @@ def test_a_client_without_a_contact_address_is_refused() -> None:
         PoliteClient(contact_email="")
 
 
-def test_the_user_agent_is_actually_sent() -> None:
-    seen: list[str] = []
+def test_both_identity_headers_are_actually_sent() -> None:
+    seen: list[dict[str, str]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        seen.append(request.headers["user-agent"])
+        seen.append(dict(request.headers))
         return httpx.Response(200, content=b"x")
 
     client, _ = make_client(handler)
     client.get("https://example.invalid/a")
-    assert EMAIL in seen[0]
+    assert seen[0]["user-agent"].startswith("regthreads/")
+    assert seen[0]["from"] == EMAIL
+
+
+def test_the_user_agent_never_carries_the_waf_triggering_sequence() -> None:
+    """Regression guard: `contact: <email>` inside the User-Agent is what RBI's WAF rejects."""
+    for repo in ("", "https://github.com/o/regthreads"):
+        client, _ = make_client(ok(), repo_url=repo)
+        assert "contact:" not in client.user_agent.lower()
 
 
 # =========================================================================== spacing (§4.2, NFR-4)

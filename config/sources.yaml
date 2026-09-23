@@ -44,25 +44,39 @@ sources:
     source_type: regulator
     issuer: RBI
     fetch_kind: html_list
-    url: https://website.rbi.org.in/web/rbi/notifications/rbi-circulars
+    # VERIFIED 2026-09-24. §4.4 pointed at website.rbi.org.in, which is RETIRED: every path there,
+    # including /robots.txt, 301s to the www.rbi.org.in homepage. Assumption A-3 is inverted — the
+    # legacy host is the live one. Canonical URL taken from RBI's own navigation menu.
+    url: https://www.rbi.org.in/scripts/BS_CircularIndexDisplay.aspx
     cadence_minutes: 60
     expected_max_gap_hours: 72
     retention: full
     config:
-      table_selector: "table"                               # VERIFY
+      table_selector: "table.tablebg"                       # VERIFIED 2026-09-24, 21 rows
+      row_link_selector: "td:first-child a.link2"           # href is RELATIVE: BS_CircularIndexDisplay.aspx?Id=NNNNN
       columns: [circular_number, date_of_issue, department, subject, meant_for]
-      pagination: {param: delta, page_size: 50}             # VERIFY
+      date_format: "%d.%m.%Y"                               # rendered as 23.9.2026, not zero-padded
+      # "Meant For" is present as a column but is frequently EMPTY (6 of the first 10 rows), written as
+      # an unterminated `&nbsp;&nbsp` entity. Treat empty as unknown, never as "all entities".
+      meant_for_may_be_empty: true
+      # There are no query-string pagination parameters. The archive is an ASP.NET postback:
+      # hidden __VIEWSTATE/__EVENTVALIDATION plus hdnYear/hdnMonth, driven by GetYearMonth(y, m) with
+      # month "0" meaning all months. Backfill therefore needs GET-then-POST, not a URL template.
+      pagination: {kind: aspnet_postback, year_field: hdnYear, month_field: hdnMonth}
 
   - key: rbi_drafts
     name: RBI Draft Notifications
     source_type: regulator
     issuer: RBI
     fetch_kind: html_list
-    url: https://website.rbi.org.in/web/rbi/notifications/draft-notifications   # VERIFY
+    # VERIFIED 2026-09-24 from RBI's own navigation. Note RBI's spelling "Guildelines" — it is theirs.
+    url: https://www.rbi.org.in/scripts/DraftNotificationsGuildelines.aspx
     cadence_minutes: 180
     expected_max_gap_hours: 720
     retention: full
-    config: {doc_kind: draft}
+    # Date-grouped table: a td.tableheader row ("Sep 11, 2026") then item rows whose link is
+    # a.link2 -> BS_PressReleaseDisplay.aspx?prid=NNNNN, i.e. drafts surface as press releases.
+    config: {doc_kind: draft, table_selector: "table.tablebg", row_link_selector: "a.link2"}
 
   - key: sebi_rss
     name: SEBI RSS (press releases, circulars, orders)
@@ -89,7 +103,7 @@ sources:
     source_type: regulator
     issuer: NPCI
     fetch_kind: html_list
-    url: https://www.npci.org.in/what-we-do/upi/circular        # VERIFY singular/plural
+    url: https://www.npci.org.in/circulars/upi        # VERIFIED 2026-09-24 from npci.org.in/sitemap.xml
     cadence_minutes: 60
     expected_max_gap_hours: 240
     retention: full
@@ -102,7 +116,7 @@ sources:
     source_type: regulator
     issuer: NPCI
     fetch_kind: html_list
-    url: https://www.npci.org.in/what-we-do/rupay/circulars     # VERIFY
+    url: https://www.npci.org.in/circulars/rupay        # VERIFIED 2026-09-24 from npci.org.in/sitemap.xml
     cadence_minutes: 120
     expected_max_gap_hours: 480
     retention: full
@@ -112,7 +126,7 @@ sources:
     source_type: regulator
     issuer: NPCI
     fetch_kind: html_list
-    url: https://www.npci.org.in/what-we-do/imps/circulars      # VERIFY
+    url: https://www.npci.org.in/circulars/imps        # VERIFIED 2026-09-24 from npci.org.in/sitemap.xml
     cadence_minutes: 180
     expected_max_gap_hours: 720
     retention: full
@@ -122,7 +136,7 @@ sources:
     source_type: regulator
     issuer: NPCI
     fetch_kind: html_list
-    url: https://www.npci.org.in/what-we-do/nach/circulars      # VERIFY
+    url: https://www.npci.org.in/circulars/nach        # VERIFIED 2026-09-24 from npci.org.in/sitemap.xml
     cadence_minutes: 180
     expected_max_gap_hours: 720
     retention: full
@@ -132,7 +146,7 @@ sources:
     source_type: regulator
     issuer: NPCI
     fetch_kind: html_list
-    url: https://www.npci.org.in/what-we-do/aeps/circulars      # VERIFY
+    url: https://www.npci.org.in/circulars/aeps        # VERIFIED 2026-09-24 from npci.org.in/sitemap.xml
     cadence_minutes: 180
     expected_max_gap_hours: 720
     retention: full
@@ -142,7 +156,7 @@ sources:
     source_type: regulator
     issuer: NPCI
     fetch_kind: html_list
-    url: https://www.npci.org.in/what-we-do/bharat-billpay/circulars   # VERIFY (NBBL)
+    url: https://www.npci.org.in/circulars/bharat-billpay        # VERIFIED 2026-09-24 from npci.org.in/sitemap.xml
     cadence_minutes: 180
     expected_max_gap_hours: 720
     retention: full
@@ -154,7 +168,7 @@ sources:
     source_type: regulator
     issuer: NPCI
     fetch_kind: html_list
-    url: https://www.npci.org.in/what-we-do/netc-fastag/circulars      # VERIFY
+    url: https://www.npci.org.in/circulars/netc        # VERIFIED 2026-09-24 from npci.org.in/sitemap.xml
     cadence_minutes: 180
     expected_max_gap_hours: 720
     retention: full
@@ -194,7 +208,7 @@ sources:
     source_type: editorial
     issuer: Entrackr
     fetch_kind: rss
-    url: https://entrackr.com/feed/                          # VERIFY
+    url: https://entrackr.com/rss                            # VERIFIED 2026-09-24 (autodiscovery; /feed/ 404s)
     cadence_minutes: 60
     expected_max_gap_hours: 72
     retention: excerpt
@@ -204,7 +218,7 @@ sources:
     source_type: editorial
     issuer: Medianama
     fetch_kind: rss
-    url: https://www.medianama.com/feed/                     # VERIFY
+    url: https://www.medianama.com/feed/                     # VERIFIED 2026-09-24, 10 items
     cadence_minutes: 60
     expected_max_gap_hours: 72
     retention: excerpt
@@ -214,7 +228,7 @@ sources:
     source_type: editorial
     issuer: Finshots
     fetch_kind: rss
-    url: https://finshots.in/rss/                            # VERIFY
+    url: https://finshots.in/rss/                            # VERIFIED 2026-09-24, 15 items
     cadence_minutes: 120
     expected_max_gap_hours: 96
     retention: excerpt
@@ -224,6 +238,10 @@ sources:
     source_type: editorial
     issuer: Moneycontrol
     fetch_kind: rss
+    # UNRESOLVED 2026-09-24. moneycontrol.com returns 403 (Akamai) to a self-identifying client on
+    # /robots.txt itself, so neither its crawl policy nor its published RSS index could be observed.
+    # Third-party aggregators recite a /rss/ pattern; §13.4-11 forbids hardcoding an unverified guess.
+    # ET covers the same banking/finance beat, so this stays disabled.
     url: REPLACE_WITH_FEED_FROM_MONEYCONTROL_RSS_INDEX        # VERIFY
     cadence_minutes: 60
     expected_max_gap_hours: 48
@@ -235,13 +253,19 @@ sources:
     source_type: editorial
     issuer: Economic Times
     fetch_kind: rss
-    url: REPLACE_WITH_FEED_FROM_ET_RSS_INDEX                  # VERIFY
+    # VERIFIED 2026-09-24 from economictimes.indiatimes.com/rss.cms: 50 items, on-topic.
+    # The /prime/ fintech feed was rejected as paywalled; /news/economy/ as too macro.
+    url: https://economictimes.indiatimes.com/industry/banking/finance/rssfeeds/13358259.cms
     cadence_minutes: 60
     expected_max_gap_hours: 48
     retention: excerpt
     is_fact_source: false
-    enabled: false
 
+  # All three Reddit sources are DISABLED. reddit.com/robots.txt, verified 2026-09-24, is in its
+  # entirety:  User-agent: *  /  Disallow: /  -- no Allow lines, no per-agent exceptions. §13.4 requires
+  # robots.txt to be honoured, so anonymous .rss fetching is not permitted. Re-enabling means using the
+  # OAuth API under Reddit's Developer Terms, which is a design decision (credentials, terms
+  # acceptance) and wants an ADR rather than a config toggle.
   - key: reddit_indiainvestments
     name: r/IndiaInvestments
     source_type: community
@@ -252,6 +276,7 @@ sources:
     expected_max_gap_hours: 48
     retention: excerpt
     is_fact_source: false
+    enabled: false
     config: {domain_min_interval_s: 2, drop_fields: [author], keyword_gate: true}
   - key: reddit_fintech
     name: r/fintech
@@ -263,6 +288,7 @@ sources:
     expected_max_gap_hours: 72
     retention: excerpt
     is_fact_source: false
+    enabled: false
     config: {domain_min_interval_s: 2, drop_fields: [author], keyword_gate: true}
   - key: reddit_developersindia
     name: r/developersindia (fintech search)
@@ -274,4 +300,5 @@ sources:
     expected_max_gap_hours: 168
     retention: excerpt
     is_fact_source: false
+    enabled: false
     config: {domain_min_interval_s: 2, drop_fields: [author], keyword_gate: true}

@@ -937,3 +937,80 @@ a client that says who it is. The only way through is to present a browser User-
 precise behaviour that made the unofficial endpoint unacceptable in the first place — so the compliant
 option and the working option do not overlap. The company layer falls back to §4.3's stated plan for
 exactly this case: newsroom feeds plus RBI press releases.
+
+---
+
+## Live source verification — 2026-09-24
+
+### 2026-09-24 IST — D-074 · impl · The contact address moves from the User-Agent to the `From` header
+
+**What.** `PoliteClient` sends `User-Agent: regthreads/0.1.0` (plus `(+REPO_URL)` when set) and
+`From: <CONTACT_EMAIL>` on every request. §4.2 specifies
+`regthreads/0.1 (+<url>; contact: <email>)` instead.
+
+**Why.** Forced, and an improvement. Every RBI URL returned **HTTP 418** to §4.2's exact string.
+Measured one request at a time: `curl/8.18.0` → 200; `regthreads/0.1 (contact)` → 200;
+`regthreads/0.1 (<email>)` → 200; `regthreads/0.1` + `From:` → 200; only the literal
+`contact: <email>` sequence inside the User-Agent → 418. It is an Azure Front Door WAF signature, not
+TLS fingerprinting, rate limiting or IP reputation.
+
+The address belongs in `From` regardless: RFC 9110 §10.1.2 defines it as *"an Internet email address
+for a human user who controls the requesting user agent"*. So this is not a way around a block — it is
+the header HTTP provides for exactly this, and NFR-4's requirement ("a descriptive User-Agent with
+contact address") is still met in full, on every request, with no browser impersonated. Had the only
+workaround been a fake Chrome User-Agent, the answer would have been to leave RBI unreachable and say
+so. A unit test asserts `contact:` never reappears in the User-Agent.
+**Result: RBI went from 4 FAIL to 4 PASS.**
+
+### 2026-09-24 IST — D-075 · spec · `website.rbi.org.in` is retired; assumption A-3 is inverted
+
+**What.** `rbi_circular_index` and `rbi_drafts` now point at
+`https://www.rbi.org.in/scripts/BS_CircularIndexDisplay.aspx` and
+`https://www.rbi.org.in/scripts/DraftNotificationsGuildelines.aspx` (RBI's own misspelling preserved),
+taken from RBI's navigation menu.
+
+**Why.** Every path on `website.rbi.org.in` — including `/robots.txt` — 301s to the `www.rbi.org.in`
+**homepage**, a blanket redirect with no per-page mapping. A-3 supposed the legacy site might be dead
+after the 2024-25 redesign; the opposite happened. An adapter left pointing at the old host would have
+returned 200 and silently parsed the homepage on every run — a failure that looks exactly like "no new
+circulars". §4.4's guessed pagination `{param: delta, page_size: 50}` also does not exist: the archive
+is an ASP.NET postback driven by `__VIEWSTATE` and `hdnYear`/`hdnMonth`, which is recorded in the config
+so backfill is planned rather than discovered.
+
+### 2026-09-24 IST — D-076 · spec · NPCI's real URLs come from its sitemap — and return 403
+
+**What.** The five NPCI sources now point at `https://www.npci.org.in/circulars/<product>`, from NPCI's
+own `sitemap.xml`. All five return **HTTP 403**. V7 stays FAIL.
+
+**Why.** The first probe's 200s were an artifact: `/what-we-do/<product>/circular(s)` are not real URLs
+at all — `what-we-do` appears nowhere in NPCI's 206-entry sitemap — and NPCI's SPA catch-all answers
+*every* unknown path with the same ~7 KB shell. That is both why the selectors matched nothing and why
+the source looked healthy. Pointing at the real URLs converts a silent false positive into an honest
+403, which is strictly better. The data endpoint behind the SPA could not be observed (the shell
+references a bundle hash that itself returns HTML, so React never boots and no XHR is issued), and
+§13.4-11 forbids guessing it. Worth one retry from an Indian IP before concluding NPCI is closed.
+
+### 2026-09-24 IST — D-077 · impl · Reddit sources disabled; `robots.txt` is `Disallow: /`
+
+**What.** All three `reddit_*` sources ship `enabled: false`.
+
+**Why.** `reddit.com/robots.txt` is, in full apart from comments, `User-agent: *` / `Disallow: /` — no
+`Allow` lines, no per-agent exceptions. §13.4 requires robots.txt to be honoured, and `PoliteClient`
+refused all three before a request went out, which is the machinery working exactly as intended. The
+sanctioned route is Reddit's OAuth API under its Developer Terms, which means registering an app and
+accepting terms — a design decision with credentials attached, so it wants an ADR rather than a config
+toggle. §0.1's FR-5 community layer is unavailable until then.
+
+### 2026-09-24 IST — D-078 · impl · Entrackr and Economic Times resolved; Moneycontrol left unresolved
+
+**What.** Entrackr moves to `https://entrackr.com/rss` (its own autodiscovery tag; `/feed/` 404s).
+Economic Times' placeholder is replaced with
+`https://economictimes.indiatimes.com/industry/banking/finance/rssfeeds/13358259.cms` and **enabled**.
+Moneycontrol keeps its placeholder and stays disabled.
+
+**Why.** The ET feed was chosen from ET's own published index at `/rss.cms` — the two `/prime/` fintech
+feeds are paywalled and `/news/economy/` is macro rather than payments/lending; the chosen feed returned
+50 current items with a UPI story at the top. Moneycontrol returns **403** to a self-identifying client
+on `/robots.txt` itself, so neither its crawl policy nor its RSS index could be observed. Third-party
+aggregators recite a `/rss/` URL pattern, and §13.4-11 exists precisely to stop that being hardcoded —
+ET covers the same beat, so the gap costs little.

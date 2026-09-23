@@ -14,17 +14,17 @@ unresolved and must not be hardcoded.
 
 | # | Item | Status | Checked | Note |
 |---|---|---|---|---|
-| V1  | RBI notifications RSS URL | **FAIL** | 2026-09-24 | HTTP 418 to a self-identifying User-Agent |
-| V2  | RBI press releases RSS URL | **FAIL** | 2026-09-24 | HTTP 418, same as V1 |
-| V3  | RBI circular index: selector, pagination, "Meant For" | **FAIL** | 2026-09-24 | HTTP 418; page never retrieved, so selectors are still unknown |
-| V4  | RBI drafts page path | **FAIL** | 2026-09-24 | HTTP 418 |
-| V5  | RBI landing → PDF selectors (both site generations) | — | | blocked by V1-V4: no RBI page has been retrieved |
+| V1  | RBI notifications RSS URL | **PASS** | 2026-09-24 | `www.rbi.org.in/notifications_rss.xml`, 10 items — needed the User-Agent fix |
+| V2  | RBI press releases RSS URL | **PASS** | 2026-09-24 | `www.rbi.org.in/pressreleases_rss.xml`, 10 items |
+| V3  | RBI circular index: selector, pagination, "Meant For" | **PASS** | 2026-09-24 | `scripts/BS_CircularIndexDisplay.aspx`; `table.tablebg`, 21 rows; pagination is an ASP.NET postback, not query params |
+| V4  | RBI drafts page path | **PASS** | 2026-09-24 | `scripts/DraftNotificationsGuildelines.aspx` (RBI's spelling) |
+| V5  | RBI landing → PDF selectors (both site generations) | — | | one site generation only now; needs a landing-page fetch in Phase 1 |
 | V6  | SEBI feed paths → doc_kind; body selector | **PARTIAL** | 2026-09-24 | feed PASS, 30 items; `/enforcement/recovery-proceedings/` was unmapped and has been added; body selector still unverified (needs a landing page) |
-| V7  | NPCI per-product page URLs, item selector, year tabs | **FAIL** | 2026-09-24 | 200, but the pages are React SPA shells with zero anchors — CSS selectors cannot work |
+| V7  | NPCI per-product page URLs, item selector, year tabs | **FAIL** | 2026-09-24 | URLs resolved from NPCI's sitemap (`/circulars/<product>`) but all five return 403; no robots.txt; data endpoint unobserved |
 | V8  | BSE Terms of Use; endpoint, fields, attachment base | **FAIL** | 2026-09-24 | terms forbid automated collection; the official RSS feed is also 403 to a polite client. Source stays disabled |
 | V9  | Watchlist scrip codes (esp. Groww, Pine Labs) | — | | |
-| V10 | Editorial feed URLs | **PARTIAL** | 2026-09-24 | Medianama PASS (10), Finshots PASS (15), Entrackr 404 |
-| V11 | Reddit search `.rss` params, UA, rate limits | **FAIL** | 2026-09-24 | reddit.com robots.txt disallows these paths for a generic crawler; refused by our own check |
+| V10 | Editorial feed URLs | **PASS** | 2026-09-24 | Entrackr `/rss`, Medianama, Finshots, ET banking/finance — 4 of 5; Moneycontrol 403, stays disabled |
+| V11 | Reddit search `.rss` params, UA, rate limits | **FAIL** | 2026-09-24 | robots.txt is `User-agent: *` / `Disallow: /` with no exceptions; all three sources disabled |
 | V12 | LiteLLM capabilities and Vertex model ids | **PARTIAL** | 2026-09-19 | library facts resolved offline; model id/region need credentials |
 | V13 | fastembed model name and dimension (384) | **PASS** | 2026-09-19 | `BAAI/bge-small-en-v1.5`, dim 384, MIT |
 | V14 | pgvector Docker image tag for PostgreSQL 16 | **PASS** | 2026-09-19 | see below |
@@ -332,3 +332,167 @@ layer."* No new BSE source is added.
 "express written consent" its terms require (the Data Products line is 022 2272 8145/8159/8078); license
 the feed (₹5,00,000/year end-of-day per the Nov-2025 pricing sheet); or accept the gap. Impersonating a
 browser is not on the list.
+
+---
+
+## `sources probe` — 2026-09-23 21:34 IST
+
+| Source | Row | Verdict | HTTP | Content-type | Items | Selector hits | Note |
+|---|---|---|---:|---|---:|---:|---|
+| `rbi_notifications` | V1 | **PASS** | 200 | text/xml | 10 |  |  |
+| `rbi_press_releases` | V2 | **PASS** | 200 | text/xml | 10 |  |  |
+| `rbi_circular_index` | V3 | **PASS** | 200 | text/html | 667 | 1 |  |
+| `rbi_drafts` | V4 | **PASS** | 200 | text/html | 545 | 1 |  |
+| `sebi_rss` | V6 | **PASS** | 200 | text/xml | 30 |  |  |
+| `npci_upi` | V7 | **FAIL** |  |  |  |  | FetchError: https://www.npci.org.in/circulars/upi: HTTP 403 |
+| `npci_rupay` | V7 | **FAIL** |  |  |  |  | FetchError: https://www.npci.org.in/circulars/rupay: HTTP 403 |
+| `npci_imps` | V7 | **FAIL** |  |  |  |  | FetchError: https://www.npci.org.in/circulars/imps: HTTP 403 |
+| `npci_nach` | V7 | **FAIL** |  |  |  |  | FetchError: https://www.npci.org.in/circulars/nach: HTTP 403 |
+| `npci_aeps` | V7 | **FAIL** |  |  |  |  | FetchError: https://www.npci.org.in/circulars/aeps: HTTP 403 |
+| `editorial_entrackr` | V10 | **PASS** | 200 | application/xml | 50 |  |  |
+| `editorial_medianama` | V10 | **PASS** | 200 | application/rss+xml | 10 |  |  |
+| `editorial_finshots` | V10 | **PASS** | 200 | application/rss+xml | 15 |  |  |
+| `editorial_et` | V10 | **PASS** | 200 | text/xml | 50 |  |  |
+
+Not resolvable by this command: V12, V13, V14, V15, V16, V8, V9 — see the register above.
+
+---
+
+# Source verification — 2026-09-24
+
+Second `sources probe --all` run, after resolving the failures from the first. **9 pass, 5 fail**
+(first run: 3 pass, 13 fail). What changed, and why.
+
+## The User-Agent — RBI's WAF rejects §4.2's exact format (V1–V5)
+
+§4.2 specifies `User-Agent: regthreads/0.1 (+<url>; contact: <email>)`. Every RBI URL returned
+**HTTP 418** to that. Measured, one request per row:
+
+| User-Agent sent | `/notifications_rss.xml` |
+|---|---|
+| `regthreads/0.1 (contact: wasim.shaikh@lexxpluss.com)` | **418** (twice, 20 min apart) |
+| `curl/8.18.0` (curl's default) | 200 |
+| `regthreads/0.1` + header `From: wasim.shaikh@lexxpluss.com` | **200** |
+| `regthreads/0.1 (contact)` | 200 |
+| `regthreads/0.1 (wasim.shaikh@lexxpluss.com)` | 200 |
+
+Not TLS fingerprinting, not a missing `Accept` header, not rate limiting, not IP reputation: an Azure
+Front Door WAF signature that fires on the literal sequence `contact:` + whitespace + an email address
+inside the User-Agent. The word alone is fine; the address alone is fine.
+
+**Adopted:** the contact address moves to the **`From`** header, which is where
+[RFC 9110 §10.1.2](https://www.rfc-editor.org/rfc/rfc9110#field.from) puts it — *"an Internet email
+address for a human user who controls the requesting user agent"*. The User-Agent becomes
+`regthreads/0.1.0` (plus `(+REPO_URL)` when set). This is **more** standards-correct than §4.2's form,
+and no browser is impersonated: we still say who we are and how to reach us, on every request, in the
+two headers HTTP defines for it. A unit test asserts `contact:` never appears in the User-Agent again.
+
+`www.rbi.org.in/robots.txt` is itself **418** to every client tried (including plain curl), so RBI
+publishes no retrievable robots.txt. Recorded as *policy unknown, defaulting to conservative rates* —
+**not** as "robots allows us".
+
+## RBI — `website.rbi.org.in` is retired; assumption A-3 is inverted (V1–V4)
+
+Every path on `website.rbi.org.in`, including `/robots.txt`, **301s to the `www.rbi.org.in` homepage** —
+a blanket redirect, not a per-page mapping. A-3 supposed the legacy site might be dead after the
+2024-25 redesign; the reverse is true. Any adapter hardcoding `website.rbi.org.in` silently scrapes the
+homepage.
+
+| Row | Verified value | Evidence |
+|---|---|---|
+| **V1** | `https://www.rbi.org.in/notifications_rss.xml` | 200, `text/xml`, 151,681 B, 10 items, newest same-day |
+| **V2** | `https://www.rbi.org.in/pressreleases_rss.xml` | 200, 78,129 B, 10 items |
+| **V3** | `https://www.rbi.org.in/scripts/BS_CircularIndexDisplay.aspx` | 200, `table.tablebg`, 21 rows |
+| **V4** | `https://www.rbi.org.in/scripts/DraftNotificationsGuildelines.aspx` | 200 (RBI's own spelling of "Guildelines") |
+
+RBI's own feed index is `https://www.rbi.org.in/Scripts/rss.aspx`, and it still advertises the two
+legacy feed URLs, plus speeches, tenders, publications, annual reports and bulletin. No REST API, no
+data portal — these feeds are the only sanctioned machine-readable route.
+
+### V3 structure, confirmed against the saved fixture
+
+```
+table.tablebg                       -> 1 table, 22 rows
+headers                             -> ['Circular Number','Date Of Issue','Department','Subject','Meant For']
+td:first-child a.link2              -> 21 row links
+href (RELATIVE)                     -> BS_CircularIndexDisplay.aspx?Id=13712
+first cell text                     -> "RBI/2026-2027/269  A.P. (DIR Series) Circular No. 22"
+date format                         -> 23.9.2026   (%d.%m.%Y, not zero-padded)
+```
+
+Three traps recorded in `config/sources.yaml`:
+
+1. **"Meant For" is frequently empty** — 6 of the first 10 rows, written as an unterminated
+   `&nbsp;&nbsp` entity. §5.3 gives this column confidence 0.9, so treat empty as *unknown*, never as
+   "all entities".
+2. **`pubDate` in both feeds carries no timezone offset** (`Wed, 23 Sep 2026 16:55:00`). A standard
+   RFC-822 parser reads that as UTC and shifts every item by 5 h 30 m. §13.4-10 already requires parsing
+   source dates as `Asia/Kolkata`; this is where it bites.
+3. **There is no query-string pagination.** The archive is an ASP.NET postback — hidden `__VIEWSTATE`,
+   `__EVENTVALIDATION`, `hdnYear`, `hdnMonth`, driven by `GetYearMonth(year, month)` with month `"0"`
+   meaning all months. §4.4's guessed `{param: delta, page_size: 50}` does not exist. Backfill needs
+   GET-then-POST carrying the viewstate, which is its own task; the feeds plus the current-month index
+   cover the live path.
+
+Also noted: the notifications feed carries the **full circular body as HTML** in `<description>`, and
+has **no `<guid>`** — identity must come from the `Id=` query parameter and the reference number parsed
+out of the body.
+
+## NPCI — the pages are real but closed to us (V7) — **FAIL**
+
+The first probe's 200s were an illusion: `/what-we-do/<product>/circular(s)` are **not real URLs**.
+NPCI's own `https://www.npci.org.in/sitemap.xml` (200, 206 entries) lists the circular pages as
+top-level and always plural:
+
+```
+https://www.npci.org.in/circulars/upi      /rupay   /imps   /nach   /aeps   /netc   ...
+```
+
+`what-we-do/` appears nowhere in the sitemap. The configured paths returned 200 only because NPCI's SPA
+catch-all answers *every* unknown path with the same ~7 KB shell — which is also why the CSS selectors
+matched nothing.
+
+Config now points at the sitemap's URLs. Probing them returns **HTTP 403** for all five. Separately,
+`https://www.npci.org.in/robots.txt` returns an F5 BIG-IP block page (`Request Rejected`, support ID
+identical across clients and attempts) to our client, to Claude's fetcher, and to a real Chrome
+same-origin fetch — so NPCI publishes no retrievable robots.txt either.
+
+Two further observations, recorded rather than acted on:
+
+- The SPA cannot boot from this vantage point: the shell references `/static/js/main.dde7cca6.js`,
+  which itself returns HTML (the catch-all), so React never executes and **no XHR is issued at all** —
+  a 31-request browser capture showed zero API calls. The circular-list data endpoint is therefore
+  **unobserved**, and per §13.4-11 it is not being guessed.
+- The `/PDF/npci/<product>/circular/<year>/…` href shape in §4.3 was never seen in any response. It
+  remains unverified; do not hardcode it.
+
+**V7 stays FAIL.** Worth one retry from an Indian IP before concluding NPCI is permanently closed — the
+403 and the broken bundle may both be geo-related.
+
+## Editorial (V10) — three resolved, one blocked
+
+| Source | Outcome |
+|---|---|
+| **Entrackr** | `https://entrackr.com/feed/` 404s. Correct URL from the site's own autodiscovery tag: **`https://entrackr.com/rss`** — 200, 50 items, newest 2026-09-23. `robots.txt` (200) disallows only `/static/*`. |
+| **Medianama** | `https://www.medianama.com/feed/` — 200, 10 items. Unchanged. |
+| **Finshots** | `https://finshots.in/rss/` — 200, 15 items. Unchanged. |
+| **Economic Times** | Placeholder replaced. Index at `https://economictimes.indiatimes.com/rss.cms`; chosen feed **`/industry/banking/finance/rssfeeds/13358259.cms`** — 200, 50 items, newest 2026-09-23, top item on UPI MDR. The two `/prime/` fintech feeds were rejected as paywalled and `/news/economy/` as too macro. robots.txt allows it (`Disallow: /*rssarticleshow*` matches article-render pages, not feeds, and item links are ordinary `/articleshow/` URLs). **Now enabled.** |
+| **Moneycontrol** | **UNRESOLVED.** `moneycontrol.com/robots.txt` returns **403** (Akamai) to a self-identifying client, so neither its crawl policy nor its published RSS index could be observed. Third-party aggregators recite a `/rss/` pattern; §13.4-11 forbids hardcoding an unverified guess. Stays disabled with its placeholder — ET covers the same beat. |
+
+## Reddit (V11) — **all three sources disabled**
+
+`https://www.reddit.com/robots.txt` (200) is, in its entirety apart from comments:
+
+```
+User-agent: *
+Disallow: /
+```
+
+No `Allow` lines, no per-agent exceptions, not even for Googlebot. Every path is disallowed for a
+generic crawler, including the three configured `.rss` URLs. Our own robots check refused them before
+any request went out, which is the machinery working as designed.
+
+Reddit's own comments point at the sanctioned routes: the OAuth API under the Developer Terms, or
+Reddit for Researchers. Re-enabling means registering an app and accepting those terms — a design
+decision with credentials attached, so it wants an ADR rather than a config toggle. The three sources
+ship `enabled: false`.
