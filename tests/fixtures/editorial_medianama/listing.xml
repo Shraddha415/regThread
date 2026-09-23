@@ -1,0 +1,1686 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	>
+
+<channel>
+	<title>MEDIANAMA</title>
+	<atom:link href="https://www.medianama.com/feed/" rel="self" type="application/rss+xml" />
+	<link>https://www.medianama.com/</link>
+	<description>Technology and policy in India</description>
+	<lastBuildDate>Wed, 23 Sep 2026 12:10:42 +0000</lastBuildDate>
+	<language>en-US</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	<generator>https://wordpress.org/?v=7.1.2</generator>
+
+<image>
+	<url>https://www.medianama.com/wp-content/uploads/2024/04/cropped-favicon-32x32.png</url>
+	<title>MEDIANAMA</title>
+	<link>https://www.medianama.com/</link>
+	<width>32</width>
+	<height>32</height>
+</image> 
+	<item>
+		<title>Label the use, not the device: a government proposal on mainstream tech and disability</title>
+		<link>https://www.medianama.com/2026/09/223-government-proposal-tech-disability/</link>
+		
+		<dc:creator><![CDATA[Anjali Tripathi]]></dc:creator>
+		<pubDate>Wed, 23 Sep 2026 12:10:37 +0000</pubDate>
+				<category><![CDATA[News]]></category>
+		<category><![CDATA[Digitisation Of Health And Education]]></category>
+		<category><![CDATA[Inclusive Tech For Disability]]></category>
+		<category><![CDATA[The Quantum Hub]]></category>
+		<guid isPermaLink="false">https://www.medianama.com/?p=337537</guid>
+
+					<description><![CDATA[<p>A smartwatch can alert a deaf user to a call, yet India treats it as ordinary electronics for tax and subsidy purposes. A DePwD official has proposed recognising how a product is used, not just how it is classified.</p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-government-proposal-tech-disability/">Label the use, not the device: a government proposal on mainstream tech and disability</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></description>
+										<content:encoded><![CDATA[
+<p class="wp-block-paragraph">India recognises an assistive device by what it was built to be, not by what it does for the person using it. A wheelchair is on the list. A smartwatch that alerts a deaf user when their phone is ringing is not on the list and is taxed as an ordinary consumer electronic. <strong>Smt. Manmeet Nanda</strong>, Additional Secretary, Department of Empowerment of Persons with Disabilities (DePwD), floated a way around this at a report launch on September 23. Recognise a product as having an assistive use, she suggested, rather than classify it as an assistive device.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Why it matters:</strong> Classification decides price. <a href="https://taxguru.in/goods-and-service-tax/government-details-5-percent-gst-assistive-devices-tax-benefits-pwds.html">Devices on the government&#8217;s assistive list attract a concessional 5% goods and services tax (GST)</a>, against 18% on ordinary electronics. <a href="https://www.myscheme.gov.in/schemes/sadppfaa">They also qualify for purchase support under a Union scheme</a>. Affordability is the most common barrier to assistive technology in India. This is one of the levers that sets it.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>What the report found</strong></p>
+
+
+
+<p class="wp-block-paragraph"><a href="https://thequantumhub.com/publications/incidental-accessibility/">Incidental Accessibility: How Mainstream Technology Is Expanding Accessibility in India</a>, published by The Quantum Hub (TQH), follows <a href="https://www.medianama.com/2026/09/223-dpdp-rules-disabled-users-data-privacy/">five people</a> who use ordinary consumer technology as assistive technology: AI-enabled smart glasses, smart speakers, dictation software, a smartwatch&#8217;s haptic alerts and noise-cancelling headphones. The report was funded by Meta, whose AI-enabled smart glasses are one of the five technologies it examines. TQH&#8217;s disclosure states that funders shape research scope, provide methodological inputs and share feedback, and that it retains full editorial independence and sole responsibility for its analysis and recommendations.</p>
+
+
+
+<p class="wp-block-paragraph">Several chose these over dedicated assistive devices for reasons beyond function. Consumer products are usually cheaper. They also do not announce a disability to a room, which the report records as a reason in itself.</p>
+
+
+
+<p class="wp-block-paragraph">It calls the pattern a <strong>reverse curb-cut effect</strong>. The original curb-cut effect describes disability-driven design crossing into general use, as ramps and captions did. Here a mainstream product travels the other way and acquires an assistive function. <strong>India&#8217;s fiscal framework recognises the first direction of travel and not the second.</strong></p>
+
+
+
+<p class="wp-block-paragraph"><strong>How recognition actually works</strong></p>
+
+
+
+<p class="wp-block-paragraph">Two mechanisms determine recognition, and both rely on predefined lists.</p>
+
+
+
+<ul class="wp-block-list">
+<li>The <a href="https://depwd.gov.in/en/adip/">Assistance to Disabled Persons for Purchase/Fitting of Aids and Appliances (ADIP) scheme</a>, run by DePwD, reimburses device costs for users below an income threshold.</li>
+
+
+
+<li>The <a href="https://taxguru.in/goods-and-service-tax/government-details-5-percent-gst-assistive-devices-tax-benefits-pwds.html">GST framework&#8217;s</a> own annexure of assistive devices, covering wheelchairs, braille equipment and similar items, sets the concessional rate.</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">A device qualifies by appearing on one of those lists. Nothing in either turns on what the device enables for a particular person. The <a href="https://www.pib.gov.in/PressReleaseDetail.aspx?PRID=2221850®=6&amp;lang=1">Divyang Sahara Yojana, announced in the Union Budget for 2026-27</a>, funds assistive-device manufacturing and retail centres. It works the same way, funding what is already classified as assistive.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>The official&#8217;s proposal</strong></p>
+
+
+
+<p class="wp-block-paragraph">The DePwD official suggested shifting the focus from what a device is to how it is used. Reasonable accommodation under Indian disability law is defined by what a particular person needs, she said. The Delhi High Court applied that principle in October 2025, when it quashed the Airports Authority of India&#8217;s rejection of a blind candidate in <a href="https://indiankanoon.org/doc/177921664/">Mudit Gupta v Airport Authority of India</a>. On that logic, software that helps someone with ADHD write faster is a reasonable accommodation for that person, whatever it is for anyone else.</p>
+
+
+
+<p class="wp-block-paragraph">Her warning was about the alternative. Classify mainstream products as assistive devices, she argued, and you slow them down: standards, certification and quality benchmarks would attach, and adoption would suffer. That would reproduce the barriers that made dedicated assistive technology expensive in the first place. Its case is that fiscal, procurement and accommodation frameworks should recognise assistive use without requiring formal classification.</p>
+
+
+
+<p class="wp-block-paragraph">Neither says how a tax authority would decide that a particular purchase is an assistive use. Doing so without building the certification machinery both want to avoid is the unanswered question. That leaves an implementation question for the Finance Ministry.</p>
+
+
+
+<p class="wp-block-paragraph">There is a second asymmetry in what the report asks for. On tax and procurement, it wants assistive use recognised without formal classification. On standards, it asks only that accessibility be encouraged earlier in design. Taken together, that would give a manufacturer the benefits of assistive recognition without the obligations that usually accompany it.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>The standards side is moving slowly</strong></p>
+
+
+
+<p class="wp-block-paragraph">Section 40 of the <a href="https://www.indiacode.nic.in/handle/123456789/2155">RPwD Act, 2016</a> requires the government to set accessibility standards for information and communication technology. Section 42(iii) goes further, requiring everyday electronic goods to follow universal design. <a href="https://www.pivotalaccessibility.com/2025/06/rpwd-act-and-is-17802-indias-digital-accessibility-standards-2025-guide/">IS 17802, released by the Bureau of Indian Standards (BIS) in 2021, turns that into testable criteria.</a></p>
+
+
+
+<p class="wp-block-paragraph">In <a href="https://indiankanoon.org/doc/98908321/">Rajive Raturi v. Union of India</a> (2024 INSC 858), the Supreme Court of India held that Rule 15 of the RPwD Rules failed this mandate. The judgment was delivered on November 8, 2024. The Act&#8217;s language was mandatory; the rule offered persuasive guidelines. The Court found Rule 15 ultra vires and directed the government to frame mandatory rules within three months.</p>
+
+
+
+<p class="wp-block-paragraph">Almost two years later, DePwD&#8217;s draft amendment rules on non-negotiable ICT accessibility standards, notified for comment as <a href="https://www.indialaw.in/blog/regulatory/rpwd-amendment-rules-2026/">S.O. 3962(E) on July 16, 2026</a>, remain a draft. <strong>They are not in force, and nothing in them has legal effect yet.</strong> The official said the department was working towards notifying the rules around January 2027. <a href="https://doe.gov.in/files/circulars_document/FInal_GFR_upto_31_07_2024.pdf">She also said accessibility should be written into government procurement through the General Financial Rules</a>. Both need confirming.</p>
+
+
+
+<p class="wp-block-paragraph">Meanwhile, a device reaches the Indian market through BIS registration and wireless-planning clearance. Some telecom equipment also needs mandatory testing and certification. Accessibility is not generally assessed as a distinct consideration in any of them. A product can clear every gate for safety, spectrum and security with its accessibility untested.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>What MediaNama has asked</strong></p>
+
+
+
+<p class="wp-block-paragraph">MediaNama has written to DePwD, the Ministry of Finance and TQH. </p>
+
+
+
+<p class="wp-block-paragraph">We asked DePwD:</p>
+
+
+
+<ul class="wp-block-list">
+<li>Is any mechanism under consideration to recognise assistive use of a mainstream device for ADIP or GST purposes, without reclassifying the device?</li>
+
+
+
+<li>When will the draft ICT accessibility rules be notified, and how many comments were received?</li>
+
+
+
+<li>Will accessibility be built into procurement under the General Financial Rules, and by when?</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">We asked the Ministry of Finance:</p>
+
+
+
+<ul class="wp-block-list">
+<li>Has the GST Council considered extending concessional treatment to mainstream devices bought for an assistive purpose?</li>
+
+
+
+<li>On what basis is the assistive devices annexure revised, and when was it last reviewed?</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">We asked TQH:</p>
+
+
+
+<ul class="wp-block-list">
+<li>The report recommends recognising assistive use without formal classification. Who would certify that a particular purchase is an assistive use, and on what evidence?</li>
+
+
+
+<li>On tax and procurement, the report asks for recognition without classification, while on standards it asks that accessibility be encouraged earlier in design. Does that combination risk giving manufacturers the benefits of assistive recognition without the accompanying obligations?</li>
+
+
+
+<li>Has TQH put the notice-accessibility, incidental-capture and anonymisation questions to MeitY directly, and has it had any response?</li>
+
+
+
+<li>What role did Meta play in shaping the research scope, the choice of the five technologies, or the recommendations? Did it see or comment on drafts?</li>
+
+
+
+<li>The five interviewees were all able to afford the devices they describe, while the report finds affordability to be the most common barrier. How did TQH weigh that in framing the fiscal recommendation?</li>
+
+
+
+<li>Were the safeguards described in the data protection chapter independently tested, or reported as the manufacturers described them?</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">This copy will be updated with responses as they come in.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Also read:</strong></p>
+
+
+
+<ul class="wp-block-list">
+<li><a href="https://www.medianama.com/2026/09/223-tqhs-ai-taxonomy-ai-responsibility/">A new framework maps who can control AI output — but not who holds market power</a></li>
+
+
+
+<li><a href="https://www.medianama.com/2026/09/223-sikkim-ai-schools-children-data-privacy/">Sikkim schools are using AI to track how children learn. What data does it keep?</a></li>
+
+
+
+<li><a href="https://www.medianama.com/2026/09/223-drug-licence-medicine-online-pharmacy-chain/">Explainer: Who needs a drug licence when you order medicine online? Explaining India’s e-pharmacy chain</a></li>
+</ul>
+
+
+
+<p class="wp-block-paragraph"></p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-government-proposal-tech-disability/">Label the use, not the device: a government proposal on mainstream tech and disability</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></content:encoded>
+					
+		
+		
+			</item>
+		<item>
+		<title>Privacy implications of all-day ambient audio recording on Apple smart watch</title>
+		<link>https://www.medianama.com/2026/09/223-all-day-audio-recording-apple-smart-watch/</link>
+		
+		<dc:creator><![CDATA[Azdhan]]></dc:creator>
+		<pubDate>Wed, 23 Sep 2026 11:33:55 +0000</pubDate>
+				<category><![CDATA[News]]></category>
+		<category><![CDATA[Apple]]></category>
+		<category><![CDATA[Digitisation Of Health And Education]]></category>
+		<category><![CDATA[Privacy]]></category>
+		<category><![CDATA[Smartwatch]]></category>
+		<guid isPermaLink="false">https://www.medianama.com/?p=337542</guid>
+
+					<description><![CDATA[<p>While Apple claims the all-day ambient audio recording feature in smartwatches doesn't store recordings it can be legally or semantically contested and 'no speaker diarisation' doesn't guarantee anonymity. </p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-all-day-audio-recording-apple-smart-watch/">Privacy implications of all-day ambient audio recording on Apple smart watch</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></description>
+										<content:encoded><![CDATA[
+<p class="wp-block-paragraph">This year Apple will launch all-day-listening AI-powered features to their new Apple Watch series, according to the <a href="https://support.apple.com/en-in/148354">company’s support document</a> (<a href="https://archive.ph/CeU4m">archived</a>) published on September 10, 2026. Apple calls it <strong>“Audio Intelligence,” </strong>which uses <strong>watch&#8217;s new S11 chip</strong> for two distinct use cases for audio transcription of the ambient audio throughout the day.</p>
+
+
+
+<p class="wp-block-paragraph">This &#8220;always-on&#8221; AI recording tool feature on Apple Watches makes the tech giant’s entry into the niche AI-hardware category. It revives the same<strong> <a href="https://www.medianama.com/2026/08/223-iff-meta-ray-ban-glasses/">bystander-consent</a> and data-retention questions</strong> that were raised when <a href="https://www.medianama.com/2025/05/223-meta-rayban-glasses-india-launch-privacy-concerns/">Meta-Rayban AI glasses were launched.</a> Similar arguments are applicable for AI note-takers and other persistent-recording tools as well. </p>
+
+
+
+<p class="wp-block-paragraph"><strong>The core new features:</strong></p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>Siri Recap:</strong> “takes notes on your conversations ambiently throughout your day and creates high-level Apple Intelligence–generated summaries that you can use later to jog your memory, so you can stay present in the moment. Your summaries will <strong>auto-delete after 7 days</strong> if you choose not to save them.” It means if the user choses to save them, they can possibly <strong>store them for indefinite period. </strong></li>
+
+
+
+<li><strong>Live Rewind:</strong> “recalls what was just said in the last 15 seconds by showing a text snippet on your Apple Watch when you double-press the Digital Crown, so you can catch something you missed or are less familiar with. You can ask Siri about the content of the snippet or simply save it to the Siri app.”</li>
+
+
+
+<li><strong>Sound Recognition:</strong> “detects important sounds such as sirens, alarms and doorbells, and notifies you – even when your iPhone is not with you. This is especially useful for people who are deaf or hard of hearing.”</li>
+
+
+
+<li><strong>Music Recognition:</strong> “Shazam detects the song playing in the background automatically and displays the title and artist name in the Smart Stack, all without tapping the widget.”</li>
+</ul>
+
+
+
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">&#8220;All four features are enabled by the new S11 chip on Apple Watch and its Secure Exclave, the dedicated secure buffer that processes audio privately in a protected environment that no one can access, not even Apple.&#8221; &#8212; <a href="https://support.apple.com/en-in/148354" data-type="link" data-id="https://support.apple.com/en-in/148354">Apple</a>.</p>
+</blockquote>
+
+
+
+<p class="wp-block-paragraph">These features are not yet live. Apple said that it will be available as a beta version later this year. Apple says that <strong>all four are opt-in</strong>, meaning these features are turned off by default and users have to manually turn these on to use these features.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>What is Apple’s privacy-preserving method for always-on ambient recording?</strong> The tech gainst claims that the audio flows only into an isolated, hardware-walled air-gapped-like compartment on the S11 chip called <strong>the Secure Exclave</strong>. Here the audio’s transcript is being continuously overwritten rather than stored. </p>
+
+
+
+<p class="wp-block-paragraph">It further explains that the machine-learning model running inside that same enclave does pattern-matching for particular <strong>&#8220;sound signatures&#8221;</strong> to recognise and flag noises like a doorbell chime, a song&#8217;s acoustic shape etc. It can potentially trigger the relevant notification when it recognises one, <strong>without that raw audio ever leaving the “Secure Exclave.”</strong></p>
+
+
+
+<p class="wp-block-paragraph">Live Rewind and Siri Recap work by deliberately capturing out of that loop: a double press of the crown, or the model&#8217;s own detection of a conversation in progress, triggers the last stretch of audio to be encrypted. Then it is sent to the paired iPhone, decrypted and transcribed there, condensed into text, and then deleted from both devices. </p>
+
+
+
+<p class="wp-block-paragraph">For Siri Recap specifically, an encrypted, condensed version of transcript is reportedly designed to run under half the length of the original transcript. Then it is sent on to Apple&#8217;s Private Cloud Compute servers to be turned into a daily summary.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>None of your data is ever accessible to Apple,</strong> <strong>the company claims</strong>. </p>
+
+
+
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">&#8220;Audio Intelligence features are designed with a tightly-integrated architecture in which your data is only processed on-device and with Private Cloud Compute.&#8221; &#8211; <a href="https://support.apple.com/en-in/148354" data-type="link" data-id="https://support.apple.com/en-in/148354">Apple. </a></p>
+</blockquote>
+
+
+
+<p class="wp-block-paragraph"><strong>Apple’s claims of ‘not recording or storing’ can be contestable:</strong> As Youtuber Marques Brownlee <a href="https://www.youtube.com/watch?v=pOX1l1edBME">argued</a>, whether or not the S11 chip itself ever stores/process/exposes to Apple’s systems, a microphone that is persistently on to capture the sound, in a meaningful sense, still recording. So, Apple’s claim that “Audio is not recorded or stored” can be <strong>legally or semantically contestable. </strong></p>
+
+
+
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">“Audio Intelligence features don’t create audio recordings. No audio can be accessed by the operating system, apps, you or even Apple. There is no recording to share, forward or produce if requested by any party, because no recording exists.” &#8211; said <a href="https://support.apple.com/en-in/148354" data-type="link" data-id="https://support.apple.com/en-in/148354">the company</a>. </p>
+</blockquote>
+
+
+
+<p class="wp-block-paragraph"><strong>Why no speaker diarisation can&#8217;t guarantee full &#8216;privacy&#8217; or anonymity:</strong> Apple also says the features are built not to attribute quotes to named speakers (&#8220;Speaker A&#8221; or &#8220;John said…&#8221;). It is important to note that the <strong>speaker&#8217;s name might not be recording</strong> but still what the speaker has said <strong>will still be recorded and processed. </strong></p>
+
+
+
+<p class="wp-block-paragraph">Moreover, the anonymity of speaker identity is not absolute in this case. For instance, you meet a person and say, “Hi, XXX, nice to meet you.” And, then the conversation goes on as an exchange. The current LLMs are smart enough to detect where the speaker has changed based on the flow of the transcript. However, workarounds like these can work better when fewer people are involved and have a slightly structured conversation where there is minimal or no cross talk among the speakers. <strong>Such workarounds could be further strengthened through data triangulation methods like calendar or contacts data.  </strong></p>
+
+
+
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">“The recording captures the person who didn’t choose the product. For the person being recorded, there is a clear involuntary sharing of information that can be reviewed or parsed or processed by AI, that they didn’t think would be processed or didn’t think would be collected, and that impacts how others deal with them. On WhatsApp, if someone you talk to is running an agent, all your conversations aren’t just being watched, they’re also being recorded, potentially by AI, for context that it builds on you, for the person deploying that agent.” – <a href="https://www.reasoned.live/p/the-product-challenges-for-ai-that">Nikhil Pahwa</a>, founder-editor MediaNama. </p>
+</blockquote>
+
+
+
+<p class="wp-block-paragraph"><strong>How about Meta AI Glasses-like LED light while recording?</strong> Apple states that Live Rewind feature <strong>triggers an audible chime</strong> (even if the phone/watch is in silent mode). It also has a full-display animation meant to signal to bystanders that the recording feature has been activated. </p>
+
+
+
+<p class="wp-block-paragraph">This is <a href="https://www.medianama.com/2026/07/223-meta-tightens-ai-glasses-security-questions-bystander-privacy-persist/">similar to Meta AI Glasses’ feature of blinking LED</a> if the video recording is on. However, several users <strong>have found multiple workarounds</strong>, like applying a sticker on top of LED that will mislead the bystanders into thinking that they are not being recorded. As such misuse grew followed by <a href="https://www.medianama.com/2026/03/223-meta-sued-violating-privacy-its-ai-glasses-users/">lawsuits</a>, Meta said that <a href="https://www.medianama.com/2026/08/223-meta-ai-glasses-recording-capture-led/"><strong>it will stop the recording</strong> </a>if the LED sensor is blocked. </p>
+
+
+
+<p class="wp-block-paragraph">So, what will Apple do now to prevent users from finding workarounds? Moreover, unlike the Live Rewind feature, the Siri Recap feature that can potentially run quietly on a wrist with no equivalent of continuous chime or visual indicators, it can already be misused. Because privacy can’t, and shouldn’t, be one-person thing when it involves multiple people.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>DPDP Act is not designed for personal data captured ‘ambiently’:</strong> As India’s <a href="https://indiankanoon.org/doc/3510545/" data-type="link" data-id="https://indiankanoon.org/doc/3510545/">Digital Personal Data Protection Act</a> is scheduled to come into full force by May 2027, it is primarily built around a Data Fiduciary&#8217;s obligations and restrictions to a Data Principal who has already given consent to have their own data processed. It isn&#8217;t designed to address the data derived from emerging tech, especially the bystander’s data privacy problem.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Why the market demand for always-on or ambient recording devices and softwares?</strong> <a href="https://www.reasoned.live/p/the-product-challenges-for-ai-that">Writing on his Reasoned newsletter</a>, MediaNama founder Nikhil Pahwa explains why tools recording tools like Granola or WisprFlow; or wearables such as Meta&#8217;s or Lenskart’s AI glasses; or context capturing AI agents spread across email, WhatsApp and social media.  It has become a distinct product category now. </p>
+
+
+
+<p class="wp-block-paragraph">He explains:&nbsp;</p>
+
+
+
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">“First, these tools help us deal with cognitive overload. There are things in conversations that we miss, even if we are taking handwritten notes, and at times, processing that information based on learned personalised preferences helps us deal with more things better. Agents that seamlessly connect to all your surfaces, whether it’s Google Drive, whether it’s email, are constantly monitoring things for you, because monitoring itself is a cognitive overload.” –  <a href="https://www.reasoned.live/p/the-product-challenges-for-ai-that">Nikhil Pahwa</a>.</p>
+</blockquote>
+
+
+
+<p class="wp-block-paragraph">Read his five-point reasoning on why these products exists and the challenges that they’ll have to face on his <a href="https://www.reasoned.live/p/the-product-challenges-for-ai-that">Reasoned newsletter.&nbsp;</a></p>
+
+
+
+<p class="wp-block-paragraph"><strong>Apple’s another ambient video and audio recording pendant is reportedly ‘postponed’:</strong> This isn’t the first time Apple has come up with such idea. In February 2026, Apple <a href="https://www.bloomberg.com/news/articles/2026-02-17/apple-ramps-up-work-on-glasses-pendant-and-camera-airpods-for-ai-era">floated</a> the idea of a live video and audio recording wearable pendant. According to the Blomberg report, the pendent is supposed to “serve as an always-on camera for the [iPhone] that also includes a microphone for Siri input.” However, as Apple announced this always-ambient-audio listening features, there have been some reports indicating that Pendent is now <a href="https://9to5mac.com/2026/09/22/apple-has-reportedly-postponed-ai-pendant-product/">postponed</a>.</p>
+
+
+
+<p class="wp-block-paragraph">Meanwhile, Bloomberg recently <a href="https://www.bloomberg.com/news/articles/2026-09-22/apple-is-developing-new-fitness-tracker-aimed-at-rivaling-whoop">reported</a> that Apple is working towards launching a dedicated screen-less health and fitness monitors similar to Whoop and Amazefit. Recently, Apple’s own <a href="https://www.apple.com/health/pdf/Heart_Rate_Accuracy_Study_2026.pdf">research study</a> claimed having high accuracy than its market competitors.</p>
+
+
+
+<p class="wp-block-paragraph">In his YouTube video, Marques Brownlee <a href="https://www.youtube.com/watch?v=pOX1l1edBME">speculated,</a> that Apple could be building an infrared-powered always-on built-in camera for AirPod earbuds for more AI-contextual/situational awareness. As AI-powered health-wearables, gadgets like earbuds, watches and agentic assistants push further into always-on contextual awareness or recording, that&#8217;s likely to be the harder regulatory question going forward. </p>
+
+
+
+<p class="wp-block-paragraph"><strong>Also Read: </strong></p>
+
+
+
+<ul class="wp-block-list">
+<li><a href="https://www.medianama.com/2026/08/223-iff-meta-ray-ban-glasses/">IFF backs challenge to Meta over Ray-Ban glasses: Who is liable when bystanders are recorded?</a></li>
+
+
+
+<li><a href="https://www.medianama.com/2026/06/223-meta-ray-ban-facial-recognition-feature-privacy-concerns/">Meta’s AI smart glasses are one switch away from recognising and naming faces</a></li>
+</ul>
+
+
+
+<p class="wp-block-paragraph"></p>
+
+
+
+<p class="wp-block-paragraph"></p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-all-day-audio-recording-apple-smart-watch/">Privacy implications of all-day ambient audio recording on Apple smart watch</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></content:encoded>
+					
+		
+		
+			</item>
+		<item>
+		<title>What the DPDP rules changed for disabled users, and what they left unchanged</title>
+		<link>https://www.medianama.com/2026/09/223-dpdp-rules-disabled-users-data-privacy/</link>
+		
+		<dc:creator><![CDATA[Anjali Tripathi]]></dc:creator>
+		<pubDate>Wed, 23 Sep 2026 10:55:09 +0000</pubDate>
+				<category><![CDATA[News]]></category>
+		<category><![CDATA[Digitisation Of Health And Education]]></category>
+		<category><![CDATA[DPDP Act]]></category>
+		<category><![CDATA[Privacy and Data Governance]]></category>
+		<guid isPermaLink="false">https://www.medianama.com/?p=337524</guid>
+
+					<description><![CDATA[<p>Mainstream gadgets are increasingly being used as assistive technology. But India's data protection framework was not designed around that use.</p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-dpdp-rules-disabled-users-data-privacy/">What the DPDP rules changed for disabled users, and what they left unchanged</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></description>
+										<content:encoded><![CDATA[
+<p class="wp-block-paragraph"><a href="https://www.meity.gov.in/static/uploads/2024/06/2bf1f0e9f04e6fb4f8fef35e82c42aa5.pdf">Section 9 of the Digital Personal Data Protection (DPDP) Act, 2023</a>, as enacted with enforcement pending, required a guardian&#8217;s consent before a company could process the personal data of a person with a disability who has a lawful guardian. It did not ask whether that person could make the decision themselves. A new report on mainstream gadgets used as assistive technology returns to that provision. It also sets out the consent problems the fix left alone.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Why it matters:</strong> The technologies in question run on personal data. A smart speaker hears a room. AI glasses see whoever is in front of them. Dictation software processes speech. For the people in the report, that processing is not a side effect of the product. It is the accessibility function. India&#8217;s consent framework was not designed around either fact, and most of it does not come into force until 2027.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>What the report is</strong></p>
+
+
+
+<p class="wp-block-paragraph"><a href="https://thequantumhub.com/publications/incidental-accessibility/">Incidental Accessibility: How Mainstream Technology Is Expanding Accessibility in India</a>, published by <a href="https://www.medianama.com/2026/09/223-tqhs-ai-taxonomy-ai-responsibility/">The Quantum Hub (TQH)</a> and launched in New Delhi on September 23, is built around interviews with five people who use mainstream consumer devices as assistive technology. Rahul Gambhir, who is blind, <a href="https://www.medianama.com/2025/05/223-meta-rayban-glasses-india-launch-privacy-concerns/">uses AI-enabled smart glasses.</a> Shishir Bhatnagar, a <a href="https://www.medianama.com/2025/03/223-delhi-hc-centre-pwd-accessibility-framework-ride-hailing-apps-disabled-persons/">wheelchair user</a>, runs his home through smart speakers. Amrit Hallan, whose <a href="https://www.medianama.com/2024/02/223-openai-quantum-hub-discussion-ai-2024-elections/">locomotor disability</a> limits his use of his fingers, dictates rather than types. Kushagra Sahu, whom the report describes as hearing impaired, uses his <a href="https://www.medianama.com/2015/04/223-icici-bank-launches-applications-for-wearables-on-android-tizen-and-apple/">smartwatch&#8217;s haptic feedback</a>. It tells him when his phone is alerting him. Sakshi (name was changed on request in the report), who has attention-deficit hyperactivity disorder (ADHD), uses <a href="https://www.medianama.com/2025/04/223-ai-generated-youtube-previews-copyright-context-concerns/">noise-cancelling headphones</a> to manage sensory overload at work.</p>
+
+
+
+<p class="wp-block-paragraph">The report was funded by Meta, whose AI-enabled smart glasses are one of the five technologies it examines. TQH&#8217;s disclosure states that funders shape research scope, provide methodological inputs and share feedback, and that it retains full editorial independence and sole responsibility for its analysis and recommendations.</p>
+
+
+
+<p class="wp-block-paragraph">None of these products was sold as an assistive device. Each became one in use. The report calls this incidental accessibility, and its data protection chapter asks what India&#8217;s framework does with it.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>The guardianship provision, and the correction</strong></p>
+
+
+
+<p class="wp-block-paragraph">Section 9&#8217;s original wording tied guardian consent to two facts: that a person has a disability and that a guardian exists. It drew no line between disabilities that affect legal decision-making capacity and those that do not.</p>
+
+
+
+<p class="wp-block-paragraph">That sat badly against the <a href="https://www.tezu.ernet.in/PwD/RPWD-ACT-2016.pdf">Rights of Persons with Disabilities (RPwD) Act, 2016</a>, which works on limited guardianship. A court or designated authority specifies which decisions a guardian may take, rather than transferring all of them.</p>
+
+
+
+<p class="wp-block-paragraph">Rule 11 of the <a href="https://www.meity.gov.in/documents/act-and-policies/digital-personal-data-protection-rules-2025">DPDP Rules, 2025</a>, finalised in November 2025, narrowed this. Guardian consent now turns on whether a person, despite being given adequate and appropriate support, is unable to take legally binding decisions.</p>
+
+
+
+<p class="wp-block-paragraph">The report treats this as a case for consultation working. The other reading is that a provision affecting every disabled adult in India reached the statute book before anyone noticed it contradicted the disability law already in force, and was corrected only at the rules stage, two years later.</p>
+
+
+
+<p class="wp-block-paragraph">One absence is worth noting. The provision the report examines here turns on decision-making capacity, but the five people interviewed have locomotor, visual and hearing disabilities and ADHD. Nobody whose legal capacity would actually be in question is in the sample, which leaves the guardianship chapter argued from the outside.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>What Rule 11 did not touch</strong></p>
+
+
+
+<p class="wp-block-paragraph"><strong>A notice you cannot read is still a notice.</strong> The Rules require that a privacy notice be clear and understandable. They set no accessibility standard for it. The RPwD framework does set such standards for information and communication technology. So a blind user can be served a notice that a screen reader cannot parse, and the consent obtained on it still counts.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Consent has a physical cost.</strong> A design built on repeated permissions and re-authentication asks more of a user with limited hand mobility. It asks something different again of a user with a cognitive or attention-related disability. Every extra tap is a barrier for the person the device is meant to help. The report treats this as an accessibility question, which is not how consent design is usually discussed.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>The person captured is often not the user.</strong> A smart speaker registered to one person records everyone in the room. Glasses photograph whoever is in front of them. Those people are Data Principals under the Act. They have no account, no notice and no practical way to exercise a right.</p>
+
+
+
+<p class="wp-block-paragraph">This one is hardest where capture is the whole point. For a deaf or hard-of-hearing user, the other person&#8217;s speech is not incidental to live captioning. It is what makes captioning work. As the report puts it, a hearing person does not seek permission to hear and interpret what is said to them. The difference is that the device records and processes it.</p>
+
+
+
+<p class="wp-block-paragraph">Shri Vikash Chourasia, Scientist, Ministry of Electronics and Information Technology speaking at the launch made a related point from the government&#8217;s side: the department hears directly conflicting demands here, from users who need capture and from citizens who do not want to be captured, and the current framework does not resolve them.</p>
+
+
+
+<p class="wp-block-paragraph">The report also sets out the safeguards manufacturers have built in: visible capture indicators with tamper detection, user-initiated rather than continuous capture, and on-device processing of simpler requests. Meta says covering or disabling the capture light on its glasses disables those captures. <strong>These are company accounts of company products, reported as such, and these are not generally assessed within the existing market-entry regimes.</strong></p>
+
+
+
+<p class="wp-block-paragraph"><strong>The training-data trap</strong></p>
+
+
+
+<p class="wp-block-paragraph">There is a fourth gap, and it cuts against the users twice over. Speech recognition works poorly for people with dysarthria, stutters and many Indian accents. Fixing that needs training data drawn from exactly those speakers. The Act excludes anonymised data from its scope but sets no statutory benchmark for when data is effectively anonymised.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Strip a speech dataset hard enough to be safe, and the atypical features that made it worth collecting may go with it. Keep them, and re-identification risk rises.</strong> The report cites research finding that diverse speaker and disorder profiles make a reasonable level of anonymity difficult to establish for this kind of data.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>The pattern worth naming</strong></p>
+
+
+
+<p class="wp-block-paragraph">Each of these is a version of the same problem. The framework assumes a single identified user, reading a notice, making a decision about their own data. Incidental assistive technology breaks all four at once. It does so for a group whose alternative to the technology is dependence on another person.</p>
+
+
+
+<p class="wp-block-paragraph">Section 9 and Rule 11 commence in 2027. There is time to answer this. There is no visible process doing so.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>What MediaNama has asked</strong></p>
+
+
+
+<p class="wp-block-paragraph">MediaNama has written to the Ministry of Electronics and Information Technology (MeitY) and The Quantum Hub. We asked MeitY:</p>
+
+
+
+<ul class="wp-block-list">
+<li>Does MeitY intend to prescribe an accessibility standard for privacy notices under the DPDP Rules, and if not, what governs their accessibility?</li>
+
+
+
+<li>Is any guidance planned on personal data captured incidentally by wearable cameras and voice assistants from people who are not the user?</li>
+
+
+
+<li>Does the Ministry plan to specify a benchmark for effective anonymisation, and will accessibility datasets be considered in it?</li>
+
+
+
+<li>What prompted the change from Section 9&#8217;s wording to Rule 11&#8217;s capacity-based test?</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">We asked TQH:</p>
+
+
+
+<ul class="wp-block-list">
+<li>The report recommends recognising assistive use without formal classification. Who would certify that a particular purchase is an assistive use, and on what evidence?</li>
+
+
+
+<li>On tax and procurement the report asks for recognition without classification, while on standards it asks that accessibility be encouraged earlier in design. Does that combination risk giving manufacturers the benefits of assistive recognition without the accompanying obligations?</li>
+
+
+
+<li>Has TQH put the notice-accessibility, incidental-capture and anonymisation questions to MeitY directly, and has it had any response?</li>
+
+
+
+<li>What role did Meta play in shaping the research scope, the choice of the five technologies, or the recommendations? Did it see or comment on drafts?</li>
+
+
+
+<li>The five interviewees were all able to afford the devices they describe, while the report finds affordability to be the most common barrier. How did TQH weigh that in framing the fiscal recommendation?</li>
+
+
+
+<li>Were the safeguards described in the data protection chapter independently tested, or reported as the manufacturers described them?</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">This copy will be updated with responses as they come in.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Also read:</strong></p>
+
+
+
+<ul class="wp-block-list">
+<li><a href="https://www.medianama.com/2026/09/223-drug-licence-medicine-online-pharmacy-chain/">Who needs a drug licence when you order medicine online? Explaining India’s e-pharmacy chain</a></li>
+
+
+
+<li><a href="https://www.medianama.com/2026/09/223-microsofts-data-residency-ai/">Stored in Hyderabad, answered elsewhere? What Microsoft’s ‘data residency’ promise covers for AI</a></li>
+
+
+
+<li><a href="https://www.medianama.com/2026/09/223-sikkim-ai-schools-children-data-privacy/">Sikkim schools are using AI to track how children learn. What data does it keep?</a></li>
+</ul>
+
+
+
+<p class="wp-block-paragraph"></p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-dpdp-rules-disabled-users-data-privacy/">What the DPDP rules changed for disabled users, and what they left unchanged</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></content:encoded>
+					
+		
+		
+			</item>
+		<item>
+		<title>Broadband India Forum warns application-specific network slicing could breach net neutrality</title>
+		<link>https://www.medianama.com/2026/09/223-bif-application-network-slicing-net-neutrality/</link>
+		
+		<dc:creator><![CDATA[Prabhanu Kumar Das]]></dc:creator>
+		<pubDate>Wed, 23 Sep 2026 10:14:27 +0000</pubDate>
+				<category><![CDATA[News]]></category>
+		<category><![CDATA[Broadband India Forum]]></category>
+		<category><![CDATA[Net Neutrality]]></category>
+		<category><![CDATA[Network Slicing]]></category>
+		<category><![CDATA[Telecom and Access]]></category>
+		<category><![CDATA[TRAI]]></category>
+		<guid isPermaLink="false">https://www.medianama.com/?p=337522</guid>
+
+					<description><![CDATA[<p>Responding to stakeholder proposals to recognise Quality-on-Demand for applications, BIF said giving different apps different speeds would lead to content discrimination and it isn't "consonance with net neutrality".</p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-bif-application-network-slicing-net-neutrality/">Broadband India Forum warns application-specific network slicing could breach net neutrality</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></description>
+										<content:encoded><![CDATA[
+<ul class="wp-block-list">
+<li><a href="https://www.medianama.com/wp-content/uploads/2026/09/BIF_16092026.pdf">Download Broadband India Forum’s submission here.&nbsp;</a></li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">A <strong>fast lane for selected apps</strong> could amount to <strong>content discrimination</strong>, the Broadband India Forum (BIF) told the Telecom Regulatory Authority of India (TRAI), arguing that network slicing can coexist with India’s net-neutrality framework. In its September 15 counter-comments on<a href="https://trai.gov.in/sites/default/files/2026-08/CP_05082026.pdf" data-type="link" data-id="https://trai.gov.in/sites/default/files/2026-08/CP_05082026.pdf"> TRAI’s proposed amendments to the 2024 Quality of Service (QoS) regulations</a>, BIF responded to stakeholder proposals to <strong>recognise Quality-on-Demand (QoD) for applications</strong> including live streaming, cloud gaming and live broadcasting.</p>
+
+
+
+<p class="wp-block-paragraph">It said such services could give different apps and websites <strong>different speeds or access terms,</strong> potentially affecting ordinary internet users during congestion. At the same time, BIF said network slicing can support 5G and enterprise use cases provided its deployment remains <strong>transparent and non-discriminatory.</strong></p>
+
+
+
+<p class="wp-block-paragraph"><strong>Application-specific QoD could amount to paid prioritisation:</strong> </p>
+
+
+
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">Proposals for application-specific QoD “are not in <strong>consonance</strong> with the core principles of Net neutrality&#8221;, said BIF.</p>
+</blockquote>
+
+
+
+<p class="wp-block-paragraph"> It specifically objects to giving different apps or URLs<strong> different speeds or access terms.</strong></p>
+
+
+
+<p class="wp-block-paragraph">For example, it said an operator could offer an OTT platform “guaranteed bandwidth, lower latency” or fewer interruptions for a live broadcast to consumers placed in a fast lane. BIF said this would amount to <strong>content discrimination. </strong>It further warned that the operator could <strong>charge the OTT platform</strong> for that treatment, creating what it described as “paid prioritization” of selected content.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Platforms that do not pay</strong> could remain on the ordinary internet lane and perform worse during congestion, according to the submission. BIF therefore said such arrangements would <strong>violate the current net-neutrality rules.</strong></p>
+
+
+
+<p class="wp-block-paragraph"><strong>Network slicing can coexist with net neutrality, subject to safeguards:</strong> The forum <strong>did not oppose network slicing itself</strong>. It described it as an <strong>important 5G capability</strong> that can support enhanced mobile broadband, ultra-reliable low-latency communications and enterprise-specific applications. However, it said slicing can coexist with net neutrality only where deployment is “transparent, non-discriminatory” and does not adversely affect general internet services.</p>
+
+
+
+<p class="wp-block-paragraph">The submission also points to <strong>European deployments of QoD</strong>, but says these operate within “<strong>strict net-neutrality safeguards</strong>”. It said regulators, broadcasters and streaming services have opposed arrangements that let operators charge content providers, prioritise selected services or degrade ordinary internet access.</p>
+
+
+
+<p class="wp-block-paragraph">Separately, BIF flagged TRAI’s proposal allowing TSPs to specify typical speeds for individual slices or tariff plans. </p>
+
+
+
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">TRAI should establish<strong> </strong>an<strong> “unambiguous definition of typical speed</strong> to avoid multiple interpretations&#8221; &#8211; said BIF.  </p>
+</blockquote>
+
+
+
+<p class="wp-block-paragraph">This includes factors such as peak hours and location, so consumers can understand what speeds they are being offered.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Also read:</strong></p>
+
+
+
+<ul class="wp-block-list">
+<li><a href="https://www.medianama.com/2026/09/223-airtel-trai-network-slicing-comments/">Why Airtel says 5G network slicing should be treated differently from regular network quality rules</a></li>
+
+
+
+<li><a href="https://www.medianama.com/2026/09/223-coai-bif-submissions-trai-network-slicing/">COAI and BIF haven’t made stakeholder submissions to TRAI on network slicing</a></li>
+</ul>
+
+
+
+<p class="wp-block-paragraph"></p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-bif-application-network-slicing-net-neutrality/">Broadband India Forum warns application-specific network slicing could breach net neutrality</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></content:encoded>
+					
+		
+		
+			</item>
+		<item>
+		<title>Blink Digital sues Meta over disabled accounts. Are other Indian businesses facing similar issues?</title>
+		<link>https://www.medianama.com/2026/09/223-meta-disabled-business-manager-accounts-india/</link>
+		
+		<dc:creator><![CDATA[Aakriti Bansal]]></dc:creator>
+		<pubDate>Wed, 23 Sep 2026 09:59:41 +0000</pubDate>
+				<category><![CDATA[News]]></category>
+		<category><![CDATA[Advertising]]></category>
+		<category><![CDATA[Courts]]></category>
+		<category><![CDATA[Facebook]]></category>
+		<category><![CDATA[instagram]]></category>
+		<category><![CDATA[Meta]]></category>
+		<guid isPermaLink="false">https://www.medianama.com/?p=337502</guid>
+
+					<description><![CDATA[<p>A Bombay High Court case involving Blink Digital India puts Meta's process for disabling business accounts under scrutiny.</p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-meta-disabled-business-manager-accounts-india/">Blink Digital sues Meta over disabled accounts. Are other Indian businesses facing similar issues?</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></description>
+										<content:encoded><![CDATA[
+<p class="wp-block-paragraph">Digital advertising agency Blink Digital India has sued Meta in the Bombay High Court after it disabled four of the agency&#8217;s <strong>Business Manager accounts</strong>, the tool agencies use to run client ad accounts, pages and campaigns across Facebook and Instagram. Blink is seeking a declaration that the disabling is illegal, along with damages, according to the court&#8217;s <a href="https://www.medianama.com/wp-content/uploads/2026/09/Blink_Digital_India_Private_Limited_vs_Facebook_India_Online_Services_Private_on_10_September_2026-1.pdf">order</a> dated September 10. Neither of the court&#8217;s two orders records why Meta disabled the accounts.</p>
+
+
+
+<p class="wp-block-paragraph">In the most recent <a href="https://www.medianama.com/wp-content/uploads/2026/09/File_20260923_131423.pdf">order</a>, dated September 17, Justice Sandeep V Marne recorded a promise from Meta. &#8220;Mr. Janak Dwarakadas makes a statement that still the next date Defendant No.2 shall preserve the data of the Plaintiff in accordance with law,&#8221; he wrote, referring to the senior advocate appearing for Meta Platforms Inc. That means Meta cannot delete Blink&#8217;s advertising data before the next hearing, on October 12.</p>
+
+
+
+<p class="wp-block-paragraph">Blink filed the case on September 8 and claimed Rs 1,158 crore in damages, <a href="https://www.storyboard18.com/digital/blink-digital-sues-meta-over-disabled-accounts-seeks-rs-1158-crore-ws-l-111125.htm">Storyboard18</a> reported, citing the filing. On September 10, Justice Abhay Ahuja allowed Blink to sue Meta Platforms Inc, the US parent, in Mumbai. A court can normally hear a case only against a party within its territory. Blink&#8217;s counsel argued that Meta sent the notices from outside the court&#8217;s jurisdiction, while Blink received them within it, so part of the dispute arose in Mumbai.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>What Meta&#8217;s policy says:</strong> Its <a href="https://www.facebook.com/business/help/422289316306981">help page</a> for disabled or restricted business accounts sets out the process.</p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>Only admins can request a review.</strong> A business whose sole admin loses access has nobody who can request one.</li>
+
+
+
+<li><strong>The number of reviews is capped.</strong> &#8220;There is a limited number of times that you can request an advertising restriction review. Once the review is complete, the decision is final.&#8221; Meta does not say what that number is.</li>
+
+
+
+<li><strong>Six months, then the account is gone.</strong> &#8220;If your ad account is disabled for a policy violation and remains ineligible for reinstatement for six months, any unused prepaid services may be forfeited where allowed by law. After this time frame, the account can&#8217;t be reinstated.&#8221; Meta reserves the right to disable an account permanently sooner.</li>
+
+
+
+<li><strong>Reviews usually take 48 hours,</strong> although Meta says they may take longer.</li>
+
+
+
+<li><strong>Ads do not restart on their own.</strong> &#8220;Any ads running before the restriction will not be automatically restarted.&#8221;</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">Before a review, Meta may ask a business to confirm its identity with a passport or driving licence, or enable two-factor authentication. Where the process asks a user to request approval, the final step requires &#8220;someone with full control of your business account&#8221; to approve access, which nobody can do when that person&#8217;s own account is the one Meta disabled.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Your options if Meta disables your account:</strong></p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>Go to the Grievance Appellate Committee.</strong> Users who have exhausted a platform&#8217;s own appeal process can take the decision to the GAC, the government body the IT Rules set up to hear complaints against platform decisions. A performance marketer said a government grievance complaint got a client&#8217;s Instagram account back in two to three weeks, after every Meta appeal had failed.</li>
+
+
+
+<li><strong>Request a review early,</strong> since Meta caps the number of reviews and the account expires after six months.</li>
+
+
+
+<li><strong>Do not open a new account while appealing.</strong> Meta&#8217;s Account Integrity policy covers assets created to evade a previous removal.</li>
+
+
+
+<li><strong>Check who your only admin is.</strong> A single personal profile as the sole admin takes every connected asset down with it.</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph"><strong>A pattern in the complaints:</strong> Account holders describe the same sequence on X and Reddit: an automated flag that names no policy, followed by an appeal that fails without a human reading it.</p>
+
+
+
+<ul class="wp-block-list">
+<li>A D2C founder said Meta flagged his four-year-old personal Facebook account for &#8220;alleged AI/integrity reasons&#8221;. As the sole admin, he lost his Business Manager, ad accounts, linked Instagram assets, pixels, campaigns, audiences and creatives at once. He completed identity and video verification, filed multiple appeals, contacted support and agency contacts, and emailed grievance contacts. Two months later, he estimated losses of over Rs 10 lakh and said his business &#8220;has effectively been shut&#8221;. He <a href="https://www.reddit.com/r/LegalAdviceIndia/comments/1td5nxg/send_a_legal_notice_to_meta_over_baseless/">asked</a> r/LegalAdviceIndia whether he could send Meta a legal notice.</li>
+
+
+
+<li>A performance marketer said Meta permanently disabled a client&#8217;s Instagram account weeks after a hacker posted violating content on it, even though Meta had already resolved the earlier restriction. &#8220;We tried everything Meta offers. Appeals, review requests, etc. Every single one came back with the same answer. Decision is final. Not open for review,&#8221; he <a href="https://www.reddit.com/r/indianstartups/comments/1va769l/if_meta_disables_your_account_gacgovin_actually/">wrote</a>. A government grievance complaint got it back. &#8220;I&#8217;ve been seeing a lot of Indian Instagram accounts getting suspended lately,&#8221; he wrote.</li>
+
+
+
+<li>Pankaj Kumar Somani, who runs Rejoice Spa &amp; Wellness, said Meta disabled his personal Facebook account, his business page and the business&#8217;s Instagram account. &#8220;Instagram states that I repeatedly violated Community Standards, but Meta has not identified the specific policy, posts, content or activity responsible,&#8221; he <a href="https://x.com/thepankajsomani/status/2100528563741204528">wrote</a> on September 19.</li>
+
+
+
+<li>Sanjana Bandara said Meta disabled his verified Instagram account, his Facebook account, Business Manager, Meta Verified access and advertising assets, citing a separate Instagram account he ran from the same device. &#8220;No human explanation. No chance to provide evidence,&#8221; he <a href="https://x.com/SanjanaBandara/status/2062756178585870692">wrote</a> in June.</li>
+
+
+
+<li>Another account holder, whose Instagram business account Meta disabled for &#8220;Account Integrity&#8221;, <a href="https://www.reddit.com/r/MetaLawsuits/comments/1vg3ii5/will_hiring_an_indian_lawyer_help_restore_my/">asked</a> whether hiring a cyber lawyer would help. &#8220;My goal is not to get compensation or sue for money, I only want my business account restored.&#8221;</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph"><strong>Meta&#8217;s own board on account bans:</strong> In June, Meta&#8217;s Oversight Board said its account bans lack due process and transparency, <a href="https://techcrunch.com/2026/06/04/metas-oversight-board-says-account-bans-lack-due-process-transparency/">TechCrunch</a> reported. It recommended that Meta disclose the role artificial intelligence plays in warnings and penalties, since users cannot challenge a decision without knowing whether a human reviewed it.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Four businesses took Meta to court this year:</strong></p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>Aakanksha Gupta v Meta Platforms:</strong> In August, Justice Anup Jairam Bhambhani of the Delhi High Court directed Meta to place on record the material behind disabling the Instagram account of the SEBI-registered analyst, MediaNama <a href="https://www.medianama.com/2026/08/223-delhi-hc-meta-disabled-instagram-account/">reported</a>. Meta&#8217;s counsel Varun Pathak said its preliminary investigation showed &#8220;a genuine case of adult solicitation&#8221;. Her counsel argued that the action affected her livelihood and freedom of speech.</li>
+
+
+
+<li><strong>Pushkar Raj Thakur v Meta Platforms:</strong> The financial educator <a href="https://www.medianama.com/2026/07/223-delhi-hc-meta-copyright-takedown-case/">alleged</a> that bad actors used Facebook&#8217;s &#8220;Edit Post&#8221; feature to swap old posts with his newly published videos. Because Facebook kept the original upload date, the manipulated posts looked older than his originals and triggered automated copyright strikes against him. Meta assured the court it would not close his account over copyright strikes.</li>
+
+
+
+<li><strong>Saurabh Maurya v John Doe:</strong> Instagram suspended the account of the creator behind &#8220;IITian Trader&#8221; after copyright strikes. Meta <a href="https://www.medianama.com/2026/09/223-copyright-strikes-safe-harbour-india/">restored</a> the content, but Maurya pressed the case on the ground that the way platforms handle copyright strikes is itself illegal. The court framed a question for examination: &#8220;Whether the extant system and procedure of suspension, take-down, and subsequent deletion of an account followed by social media platforms (intermediaries) based on copyright strikes is in line with the principles laid-down in Shreya Singhal and Myspace Inc.?&#8221;</li>
+
+
+
+<li><strong>Nitin Joshi&#8217;s public interest litigation:</strong> The creator, who has about 1.6 million Instagram followers, <a href="https://www.medianama.com/2026/07/223-fake-copyright-strikes-extort-instagram-creators-delhi-hc/">alleges</a> that bot-operated accounts file fake copyright complaints to trigger automated enforcement, after which the operators ask creators to pay to get their accounts back. The petition challenges Rules 3(1)(c) and 4 of the IT Rules, 2021.</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph"><strong>Where platform power over accounts comes from:</strong> <a href="https://www.meity.gov.in/static/uploads/2024/02/Information-Technology-Intermediary-Guidelines-and-Digital-Media-Ethics-Code-Rules-2021-updated-06.04.2023-.pdf">Rule 4(8)</a> of the Information Technology (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021 requires a large platform that removes information &#8220;on its own accord&#8221; to tell the user &#8220;the grounds or reasons for such action&#8221;, give them &#8220;an adequate and reasonable opportunity to dispute the action&#8221; and seek reinstatement, and decide that request &#8220;within a reasonable time&#8221;. Those obligations attach to content.</p>
+
+
+
+<p class="wp-block-paragraph">Lawyer Akshat Agrawal, writing on SpicyIP, <a href="https://www.medianama.com/2026/09/223-copyright-strikes-safe-harbour-india/">noted</a> that every deeming provision in the IT Rules &#8220;speaks of &#8216;information, data or communication link,&#8217; and none refers to an account, a channel or a user&#8221;. The article was cross-posted on MediaNama. On his reading, a platform that terminates an account &#8220;exercises a private power and answers for it as a private party would, in contract&#8221;.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>What remains unknown:</strong></p>
+
+
+
+<ul class="wp-block-list">
+<li>Why Meta disabled Blink&#8217;s accounts.</li>
+
+
+
+<li>How many review requests a business gets before it hits Meta&#8217;s limit.</li>
+
+
+
+<li>How many Indian businesses Meta has disabled, and how many it has restored on appeal. Meta does not publish this.</li>
+
+
+
+<li>How much prepaid advertising money Indian businesses have forfeited under the six-month rule.</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">Also read:</p>
+
+
+
+<ul class="wp-block-list">
+<li><a href="https://www.medianama.com/2026/07/223-delhi-hc-meta-copyright-takedown-case/">Delhi HC examines alleged abuse of Meta copyright system to remove creator’s videos</a></li>
+
+
+
+<li><a href="https://www.medianama.com/2026/07/223-fake-copyright-strikes-extort-instagram-creators-delhi-hc/">Fake copyright strikes used to extort from Instagram creators, alleges petition before Delhi HC</a></li>
+</ul>
+<p>The post <a href="https://www.medianama.com/2026/09/223-meta-disabled-business-manager-accounts-india/">Blink Digital sues Meta over disabled accounts. Are other Indian businesses facing similar issues?</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></content:encoded>
+					
+		
+		
+			</item>
+		<item>
+		<title>Mahadev betting app case: ED alleges EaseMyTrip&#8217;s Nishant Pitti channeled illegal betting proceeds into the stock market</title>
+		<link>https://www.medianama.com/2026/09/223-mahadev-betting-app-easemytrips-stock-market/</link>
+		
+		<dc:creator><![CDATA[Amit Singh]]></dc:creator>
+		<pubDate>Wed, 23 Sep 2026 09:58:43 +0000</pubDate>
+				<category><![CDATA[News]]></category>
+		<category><![CDATA[betting]]></category>
+		<category><![CDATA[EaseMyTrip]]></category>
+		<category><![CDATA[Enforcement Directorate]]></category>
+		<category><![CDATA[Gaming]]></category>
+		<category><![CDATA[Real money gambling]]></category>
+		<guid isPermaLink="false">https://www.medianama.com/?p=337485</guid>
+
+					<description><![CDATA[<p>The ED has filed a chargesheet against EaseMyTrip promoter Nishant Pitti, alleging he helped channel about Rs 60 crore in illegal betting proceeds into the company through share sales to foreign investors.</p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-mahadev-betting-app-easemytrips-stock-market/">Mahadev betting app case: ED alleges EaseMyTrip&#8217;s Nishant Pitti channeled illegal betting proceeds into the stock market</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></description>
+										<content:encoded><![CDATA[
+<p class="wp-block-paragraph">The Enforcement Directorate (ED) has filed a chargesheet against EaseMyTrip promoter Nishant Pitti for his alleged involvement in the Mahadev online betting app money laundering case.&nbsp;</p>
+
+
+
+<p class="wp-block-paragraph">According to the federal probe agency, Pitti helped Hari Shankar Tibrewal, co-accused in the case and owner of the illegal betting platform SkyExchange, funnel illicit funds amounting to roughly Rs 60 crore into EaseMyTrip by selling shares of his online travel firm through the foreign portfolio investment (FPI) route.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>1.  Pitti allegedly channeled illegal betting proceeds into the stock market:</strong> In its chargesheet, ED has named Pitti as a &#8220;close associate&#8221; of Tibrewal. The agency claims Pitti was directly involved in facilitating the movement of proceeds generated through illegal betting into the stock market by disguising them as FPIs.</p>
+
+
+
+<p class="wp-block-paragraph">The chargesheet alleges that Pitti entered into a pre-arranged deal with Amardeep Sharma, an alleged accomplice of Tibrewal, to manipulate the share price and artificially inflate the market capitalisation of Easy Trip Planners Ltd—the parent company of EaseMyTrip.</p>
+
+
+
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">“Subsequent to this deal, Tibrewal’s front FPI entity, AG Dynamic Funds, purchased a total of 1,51,50,866 shares of Easy Trip Planners Ltd. worth approximately Rs 59.6 crore,” the chargesheet alleges, according to <a href="https://theprint.in/india/co-sponsored-cricket-tournament-rigged-shares-ed-chargesheet-links-easemytrip-skyexchange-promoters/3049432/">ThePrint</a>.</p>
+</blockquote>
+
+
+
+<p class="wp-block-paragraph">ED made these allegations in a prosecution complaint (chargesheet) filed against the accused in the illegal betting app Mahadev Online Book case. Moreover, it has provisionally attached shares worth Rs 59.6 crore held in Pitti&#8217;s demat account.</p>
+
+
+
+<p class="wp-block-paragraph">The agency had conducted raids at premises linked to Pitti last April as part of its money laundering investigation in the Mahadev app case. At the time, EaseMyTrip denied any direct or indirect association with the Mahadev betting app or any other betting platform.</p>
+
+
+
+<p class="wp-block-paragraph">Separately, MediaNama received an email in November 2025, asking us to remove or deindex our <a href="https://www.medianama.com/2025/08/223-easemytrip-q1fy26-results-profit-decline-99-diversification/">report</a> titled &#8216;EaseMyTrip profit plunges 99% in Q1FY26, diversification bets in focus&#8217;. The email falsely claimed that the post contained unverified information about Pitti, referring to the ED raids in connection with the Mahadev betting case. We do not know yet if Pitti authorised that email communication.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>2. Pitti allegedly had a betting ID on SkyExchange:</strong> According to the chargesheet filed with the special PMLA court in Raipur earlier this month, Pitti co-sponsored the Road Safety Cricket Series in India in 2022 with SkyExchange and had his own betting ID on the platform.</p>
+
+
+
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">“Furthermore, M/s Easy Trip Planners Ltd co-sponsored the Road Safety Cricket Series in India in 2022 along with Hari Shankar Tibrewal’s illegal betting platform ‘Skyexchange’, further proving their close operational nexus,” the agency said.</p>
+</blockquote>
+
+
+
+<p class="wp-block-paragraph">The ED alleges that Pitti knew he was helping Tibrewal launder proceeds generated through SkyExchange. It further alleges that he acquired, possessed, concealed and used proceeds of crime, making him liable, according to the agency, for prosecution under the Prevention of Money Laundering Act (PMLA).</p>
+
+
+
+<p class="wp-block-paragraph">According to the agency, SkyExchange, which started in 2016, has generated proceeds of crime to the tune of around Rs 12,000 crore through illegal betting operations.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>3. Mahadev betting app is still in operation:</strong> ED said the controversial Mahadev Online Book betting app is still in operation. Since 2019, the betting network has generated proceeds of crime estimated at around Rs 75,000-80,000 crore.</p>
+
+
+
+<p class="wp-block-paragraph">Earlier this year, the Times of India <a href="https://timesofindia.indiatimes.com/city/hyderabad/mahadev-betting-app-returns-as-mahaadev-for-poll-bets-alongside-ipl/articleshow/130070263.cms\">reported</a> that the Mahadev betting app had resurfaced at the start of the Indian Premier League, albeit under a different name. In its new avatar as &#8216;Mahaadev&#8217;, the app was allowing people to place bets on cricket matches, as well as assembly elections in West Bengal, Keralam, Assam and Puducherry. </p>
+
+
+
+<p class="wp-block-paragraph">Promotion and Regulation of the Online Gaming Rules, 2026 prohibit all online real money games, irrespective of whether they involve skill or chance. However, it seems that Mahadev Online Book is somehow skirting the law and running its illegal betting operations unabated.</p>
+
+
+
+<p class="wp-block-paragraph">Mahadev Book is an online betting/gambling platform that allows people to place illegal bets on various sporting events. The main promoters of the Mahadev application are Sourabh Chandrakar and Ravi Uppal, who are currently absconding.</p>
+
+
+
+<p class="wp-block-paragraph">In June last year, <a href="https://www.medianama.com/2025/06/223-republic-world-promotes-illegal-betting-sites/">MediaNama reported</a> that Republic World was running ads on its website for illegal online betting platforms like Mahadev Book and LotusBook. The posts appeared under the website’s “Initiatives” section without any disclosure indicating that they were paid ads. At the time, the media house did not disclose to the readers that such online gambling platforms were illegal in India under various state legislations and the amended <a href="https://www.medianama.com/2023/04/223-it-ministry-online-gaming-rules/">IT Rules, 2021</a>.</p>
+
+
+
+<p class="wp-block-paragraph">In April 2025, the Central Bureau of Investigation (CBI) in its FIR <a href="https://www.medianama.com/2025/04/223-ipl-fever-illegal-gambling-chhattisgarh-hc/">named</a> Bhupesh Baghel, former chief minister of Chhattisgarh, as one of the beneficiaries of the Mahadev betting scam.</p>
+
+
+
+<p class="wp-block-paragraph">The investigation also brought <a href="https://timesofindia.indiatimes.com/entertainment/hindi/bollywood/news/explainer-mahadev-betting-apps-lengthening-shadow-over-bollywood/articleshow/109690478.cms">several celebrities and influencers</a> under the scanner for their alleged involvement in the case.&nbsp;</p>
+
+
+
+<p class="wp-block-paragraph">The ED previously summoned actors Ranbir Kapoor, Shraddha Kapoor, Hina Khan and Huma Qureshi for allegedly receiving payments for promoting the betting app. Similarly, the ED summoned Tamannaah Bhatia for questioning for promoting a subsidiary of the online gambling app.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Also read:</strong></p>
+
+
+
+<ul class="wp-block-list">
+<li><a href="https://www.medianama.com/2025/06/223-republic-world-promotes-illegal-betting-sites/">Republic World Promotes Illegal Betting Sites, Fails to Flag Them as Advertorials</a></li>
+
+
+
+<li><a href="https://www.medianama.com/2025/04/223-ipl-fever-illegal-gambling-chhattisgarh-hc/">IPL Fever Fuels Rise in Illegal Gambling: Chhattisgarh HC Cracks Down</a></li>
+</ul>
+
+
+
+<p class="wp-block-paragraph"></p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-mahadev-betting-app-easemytrips-stock-market/">Mahadev betting app case: ED alleges EaseMyTrip&#8217;s Nishant Pitti channeled illegal betting proceeds into the stock market</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></content:encoded>
+					
+		
+		
+			</item>
+		<item>
+		<title>Explainer: What is NPCI&#8217;s AI-powered MyUPI and what we found while using it</title>
+		<link>https://www.medianama.com/2026/09/223-npci-ai-powered-myupi/</link>
+		
+		<dc:creator><![CDATA[Azdhan]]></dc:creator>
+		<pubDate>Wed, 23 Sep 2026 09:37:18 +0000</pubDate>
+				<category><![CDATA[News]]></category>
+		<category><![CDATA[Artificial Intelligence]]></category>
+		<category><![CDATA[Fintech]]></category>
+		<category><![CDATA[National Payment Corporation of India]]></category>
+		<category><![CDATA[UPI]]></category>
+		<guid isPermaLink="false">https://www.medianama.com/?p=337496</guid>
+
+					<description><![CDATA[<p>MyUPI features like Safety Switch, Automated Chargeback Processing doesn't seem to work yet, MediaNama found when it tested the NPCI launched AI-powered chatbot version of UPI Help. </p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-npci-ai-powered-myupi/">Explainer: What is NPCI&#8217;s AI-powered MyUPI and what we found while using it</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></description>
+										<content:encoded><![CDATA[
+<p class="wp-block-paragraph">The National Payments Corporation of India (NPCI) has launched AI-powered chatbot version of UPI Help, MyUPI. NPCI’s <a href="https://www.npci.org.in/uploads/NPCI_Press_Release_RBI_Governor_Unveils_New_UPI_Capabilities_at_GFF_2026_AI_Powered_Customer_Support_and_Seamless_Tap_and_Pay_Experience_bb763a7670.pdf">press release</a> describes it as being built using in-house &#8220;Small Language Model&#8221; called FiMI, Finance Model for India. NPCI announced this on September 10 at Global Fintech Fest 2026 and launched today intending it as a single view of their UPI transactions and AutoPay mandates across third-party UPI apps.</p>
+
+
+
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph"><strong>“MyUPI is an AI-enabled support and service platform designed to help end-users of participating banks and UPI Apps, access and manage certain UPI features.</strong> Any information, responses, insights and assistance provided through MyUPI, including those generated through automated technologies or artificial intelligence, are intended solely for information and support purposes only and should not be treated as advisory or a substitute for independent judgment. Any action requested through MyUPI shall be subject to the <strong>applicable verification / authentication, consent, validation, regulatory requirements and approval processes </strong>of the relevant participating banks and/or UPI app, as the case may be.” – NPCI’s disclaimer on <a href="https://www.upihelp.npci.org.in/">MyUPI website</a>. </p>
+</blockquote>
+
+
+
+<p class="wp-block-paragraph">MediaNama tested AI chatbot against NPCI&#8217;s own privacy policy and terms of use, both effective since September 1, 2026. We found that several of the features NPCI announced, including <strong>Safety Switch and Automated Chargeback Processing</strong>, <strong>don&#8217;t appear to work yet. </strong>According to the privacy policy and terms of use, it is stil unclear whether <strong>user transaction data is being used to train the NPCI’s FiMI model</strong>. It also isn&#8217;t clear how a AI chatbot built to become the so-called &#8220;proactive trust and safety&#8221; can “enable users to request declining of UPI debit transactions in case of a suspected compromise.” (It can’t).</p>
+
+
+
+<p class="wp-block-paragraph"><strong>What model is actually behind FiMI?</strong> The press release states that MyUPI uses FiMI NPCI&#8217;s Small Language Model FiMl. Its an acronym for “<a href="https://www.medianama.com/2026/02/223-fimi-npci-in-house-ai-model-upi-ecosystem/">Finance Model for India</a>.” You can read the technical paper on FiMI <a href="https://arxiv.org/html/2602.05794v2">here</a>.</p>
+
+
+
+<p class="wp-block-paragraph">According to the Section 9 of the MyUPI <a href="https://www.upihelp.npci.org.in/">terms of use</a>, &#8220;Third Party Products and Dependencies,&#8221; which lists the following models and tools that were used in &#8220;the creation, training or operation of MyUPI&#8221;:</p>
+
+
+
+<ul class="wp-block-list">
+<li><a href="https://huggingface.co/mistralai/Mistral-Small-24B-Instruct-2501">Mistral Small 24B Instruct 2501</a></li>
+
+
+
+<li><a href="https://mistral.ai/news/mistral-nemo">Mistral NeMo</a></li>
+
+
+
+<li><a href="https://github.com/meta-llama/llama3/blob/main/MODEL_CARD.md">Llama 3</a></li>
+
+
+
+<li><a href="https://arxiv.org/abs/2502.02737">SmolLM2</a></li>
+
+
+
+<li><a href="https://arxiv.org/abs/1810.04805">BERT</a></li>
+
+
+
+<li><a href="https://arxiv.org/abs/2503.19786">Gemma 3</a></li>
+
+
+
+<li><a href="https://openreview.net/forum?id=n6SCkn2QaG">FineWeb</a></li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">BERT is Google&#8217;s 2018 encoder model, typically <a href="https://www.nvidia.com/en-us/glossary/bert/">used</a> to pre-train deep bidirectional data from unlabeled text. According to NVIDIA, this process enables to train and process the data quickly. <a href="https://huggingface.co/spaces/HuggingFaceFW/blogpost-fineweb-v1">FineWeb</a> is also not a language model. It&#8217;s a large web-text dataset for pretraining language models. </p>
+
+
+
+<p class="wp-block-paragraph">Separately, RazorPay recently <a href="https://www.medianama.com/2026/08/223-razorpay-vulcan-ai-foundation-model-payments/">launched</a> a foundational model trained specifically on the payments data. Read more about it <a href="https://www.medianama.com/2026/08/223-razorpay-vulcan-ai-foundation-model-payments-2/">here</a>.&nbsp;</p>
+
+
+
+<p class="wp-block-paragraph"><strong>What we found while testing:&nbsp;</strong></p>
+
+
+
+<p class="wp-block-paragraph"><strong>The “Pay Safe” feature</strong> also doesn’t fulfill the intended function. When the user types the VPA ID or scans a QR to auto-fill the VPA, the “Payee Context Information” <strong>doesn’t provide any useful information</strong> except a few cautionary alerts which the user might already knows. </p>
+
+
+
+<p class="wp-block-paragraph">MyUPI’s <a href="https://www.upihelp.npci.org.in/">privacy policy</a> states that this feature does not generate &#8220;reputational ratings, blacklist classifications or recommendations to transact or not transact with a particular beneficiary.&#8221; It further stated that it only gives the <strong>&#8220;factual, contextual&#8221;</strong> information already available in NPCI&#8217;s systems.</p>
+
+
+<div class="wp-block-image">
+<figure class="aligncenter size-full"><img fetchpriority="high" decoding="async" width="667" height="710" src="https://www.medianama.com/wp-content/uploads/2026/09/payee-context-info.png" alt="" class="wp-image-337497" srcset="https://www.medianama.com/wp-content/uploads/2026/09/payee-context-info.png 667w, https://www.medianama.com/wp-content/uploads/2026/09/payee-context-info-282x300.png 282w" sizes="(max-width: 667px) 100vw, 667px" /></figure>
+</div>
+
+
+<p class="wp-block-paragraph">While this feature largely doesn’t have a real-life use cases, there is a limit to how many times you can check a particular VPA. After three attempts it shows: <strong>“You have reached the daily limit to check the vpa.”  </strong></p>
+
+
+
+<p class="wp-block-paragraph"><strong>NPCI announced a feature called “Safety Switch,”</strong> which apparently could “enable users to <strong>request declining of UPI debit transactions</strong> in case of a suspected compromise.” But, at present, there is no such feature. When MediaNama asked the AI-powered chat bot to turn on this feature, it said: “I don&#8217;t have specific information about the Safety Switch feature”.  It then prompted to features like UPI Circle and Fraud Risk Management (FRM).  </p>
+
+
+
+<p class="wp-block-paragraph"><strong>The “Automated Chargeback Processing”</strong> feature which is supposed to enable “real-time chargeback creation for eligible transactions,” is also not implemented yet. While there is no separate feature for this, when we asked the chatbot for the “Automated Chargeback” of Rs 2 transaction, the chatbot had no response.&nbsp;&nbsp;</p>
+
+
+
+<p class="wp-block-paragraph"><strong>The &#8220;learn about scams&#8221; section</strong> only lists a few online news stories from <strong>the previous years March to August.</strong> The chatbot links out to news stories of <a href="https://www.ndtv.com/india-news/hyderabad-company-cyber-fraud-rs-1-95-crore-boss-message-whatsapp-whatsapp-message-from-boss-how-hyderabad-firm-nearly-lost-rs-1-95-crore-7923420">NDTV</a>, <a href="https://timesofindia.indiatimes.com/city/kochi/scam-spread-via-whatsapp-hack/articleshow/122843971.cms">Times of India</a> and <a href="https://www.hindustantimes.com/cities/bengaluru-news/bengaluru-woman-falls-for-kerala-lottery-trap-loses-rs-11-8-lakh-to-scammers-posing-as-cops-101755744875008.html">Hindustan Times</a>.</p>
+
+
+
+<p class="wp-block-paragraph">NPCI says the platform will offer 24&#215;7 multilingual support. However, users have to<strong> toggle the language</strong> of the whole user interface to interact with the AI model FiMi. However, at present, MyUPI only supports five indian languages: English, Hindi, Tamil, Telugu and Bengali.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>What data does MyUPI collect?</strong> The <a href="https://www.upihelp.npci.org.in/">privacy policy</a> lists six categories of personal data NPCI can collect through MyUPI, depending on the service used:</p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>Identity and contact information</strong>: mobile number, device-bound mobile identifier, UPI ID/VPA, beneficiary UPI ID, linked bank details, masked account information</li>
+
+
+
+<li><strong>Transaction information</strong>: transaction reference number (RRN), amount, date and time, status, merchant details, mandate information, complaint and chargeback references</li>
+
+
+
+<li><strong>Device and technical information</strong>: device type, OS, browser, IP address, session and application identifiers, security logs</li>
+
+
+
+<li><strong>User interaction information</strong>: queries submitted through MyUPI, chat conversations, complaint narratives, feedback and any uploaded supporting documents</li>
+
+
+
+<li><strong>Consent and authentication information</strong>: consent records, OTP validation, Safety Switch and mapper-delink requests</li>
+
+
+
+<li><strong>Analytical user spend information</strong>: spending patterns, spending categories, aggregated transaction insights and usage analytics</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph"><strong>Is users’ financial data used to train the AI?</strong> We don’t know. <a href="https://www.upihelp.npci.org.in/" data-type="link" data-id="https://www.upihelp.npci.org.in/">Section 5 of the privacy policy, </a>&#8220;AI-Assisted Processing,&#8221; says FiMI is used for query resolution, complaint intake, chargeback recommendations, spend-analysis explanations and generating payee context information. </p>
+
+
+
+<p class="wp-block-paragraph">However, it does not say whether the transaction, chat or spend data collected from users is used to train, fine-tune or otherwise improve FiMI or the underlying models. The policy commits only to <strong>not selling personal data </strong>and to <strong>retaining data</strong> for &#8220;the minimum period necessary.&#8221;</p>
+
+
+
+<p class="wp-block-paragraph"><strong>AI responses are just informational nature and it can’t the decisions:</strong> The privacy policy explicitly states that AI-generated outputs are <strong>&#8220;advisory and informational&#8221;</strong>. It says that MyUPI <strong>does not let AI make final calls </strong>on approving or declining transactions, restricting account access, blocking users, or executing chargebacks. NPCI states that these remain with &#8220;deterministic systems and rule-based workflows,&#8221; subject to human and system oversight. </p>
+
+
+
+<p class="wp-block-paragraph">The terms of use separately warn that AI-generated responses may contain &#8220;hallucinations&#8221; and should not be the sole basis for any financial decision.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Data sharing, security and retention:</strong> NPCI says it does not sell personal data. Beyond this, it <strong>will share the user data</strong> with “participating banks” and Payment Service Providers (PSPs) and Third-Party Application Providers (TPAPs) for complaint processing, chargebacks, Safety Switch actions and mandate management. It will also user data with infrastructure and security service providers under some confidentiality obligations. Also, it will share user data with regulators’ requirements where required. </p>
+
+
+
+<p class="wp-block-paragraph">Stated security measures include <strong>AES-256 encryption, RSA-2048 key protection, TLS 1.3, mutual TLS</strong> and <strong>token-based authentication. </strong>Data is meant to be retained only for the minimum period necessary and then <strong>deleted, anonymised or archived</strong>. However, the policy does not specify concrete retention timelines for each data category. </p>
+
+
+
+<p class="wp-block-paragraph"><strong>Also Read:</strong></p>
+
+
+
+<ul class="wp-block-list">
+<li><a href="https://www.medianama.com/2026/08/223-razorpay-vulcan-ai-foundation-model-payments-2/">Razorpay CEO Harshil Mathur on building Vulcan</a></li>
+
+
+
+<li><a href="https://www.medianama.com/2026/07/223-meity-proposes-mandatory-human-interventions-agentic-ai-payments/">MeitY proposes mandatory human-in-the-loop interventions in agentic AI payments</a></li>
+</ul>
+
+
+
+<p class="wp-block-paragraph"></p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-npci-ai-powered-myupi/">Explainer: What is NPCI&#8217;s AI-powered MyUPI and what we found while using it</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></content:encoded>
+					
+		
+		
+			</item>
+		<item>
+		<title>Why Airtel says 5G network slicing should be treated differently from regular network quality rules</title>
+		<link>https://www.medianama.com/2026/09/223-airtel-trai-network-slicing-comments/</link>
+		
+		<dc:creator><![CDATA[Prabhanu Kumar Das]]></dc:creator>
+		<pubDate>Wed, 23 Sep 2026 08:01:15 +0000</pubDate>
+				<category><![CDATA[News]]></category>
+		<category><![CDATA[Airtel]]></category>
+		<category><![CDATA[Network Slicing]]></category>
+		<category><![CDATA[Telecom and Access]]></category>
+		<category><![CDATA[TRAI]]></category>
+		<guid isPermaLink="false">https://www.medianama.com/?p=337492</guid>
+
+					<description><![CDATA[<p>Airtel says network slicing is a distinct 5G capability and should not be regulated like conventional QoS mechanisms.</p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-airtel-trai-network-slicing-comments/">Why Airtel says 5G network slicing should be treated differently from regular network quality rules</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></description>
+										<content:encoded><![CDATA[
+<ul class="wp-block-list">
+<li><a href="https://www.medianama.com/wp-content/uploads/2026/09/Bharti_Airtel_03092026.pdf">Download Bharti Airtel Limited’s (BAL) comments here.&nbsp;</a></li>
+
+
+
+<li><a href="https://www.medianama.com/wp-content/uploads/2026/09/Bharti-Airtel_16092026.pdf">Download BAL’s counter-comments here. </a></li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">Airtel has told the Telecom Regulatory Authority of India (TRAI) that <strong>network slicing should not be treated as ordinary technology-neutral quality-of-service (QoS) differentiation</strong>, arguing that it is a <strong>distinct 5G capability</strong>. The position comes in its September 15 counter-comments to TRAI’s consultation on amendments to its 2024 QoS regulations. The submission responds to a stakeholder position that QoS differentiation should be permitted across 4G, 5G and future technologies.</p>
+
+
+
+<p class="wp-block-paragraph"><a href="https://www.medianama.com/2026/09/223-jio-gsma-network-slicing-net-neutrality/">Reliance Jio and GSMA</a> had separately argued for <strong>greater flexibility around network slicing</strong>, including for enterprise and application-specific services in their comments. Airtel’s response instead seeks a regulatory distinction between ordinary QoS differentiation and 5G slicing, while its September 2 comments <strong>oppose TRAI’s proposed 21-day advance notice for creating new slices</strong>.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>1. Network slicing is distinct from differentiated QoS</strong></p>
+
+
+
+<p class="wp-block-paragraph">In its counter-comments, Airtel argues that technology neutrality cannot mean treating technically different network capabilities as interchangeable. “Network slicing is not merely a commercial label for differentiated speeds, tariff tiers or priority treatment,” the company said. It described slicing as “a <strong>specific 5G architectural capability involving the creation and management of logical network instances over shared infrastructure with defined service, resource and performance characteristics</strong>.”</p>
+
+
+
+<p class="wp-block-paragraph">The submission distinguishes slicing from bearer-level prioritisation, APN policies, traffic management and tariff-linked differentiation, which can operate across 4G, 5G and future technologies. These mechanisms, it said, “<strong>do not, by themselves, create a network slice</strong>.” Treating them as equivalent could create “regulatory ambiguity, consumer confusion and avoidable compliance uncertainty”.</p>
+
+
+
+<p class="wp-block-paragraph">The distinction is also relevant to how differentiated services are treated under consumer protection and non-discrimination rules. The submission says ordinary differentiated QoS should continue to be governed by “tariff transparency, consumer protection and non-discrimination safeguards”, while <strong>network slicing should be addressed separately</strong> when an operator actually creates and manages a 5G slice.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>2. 4G priority services should not be treated as 5G slicing</strong></p>
+
+
+
+<p class="wp-block-paragraph">In its counter-comments, the company also draws on TRAI’s earlier treatment of differentiated services on 4G. It says some Indian telecom providers offered priority treatment and faster speeds on 4G in 2019 and 2020, with those offerings subsequently attracting TRAI scrutiny over transparency, non-discrimination and their impact on other users.</p>
+
+
+
+<p class="wp-block-paragraph">“Network slicing is purely a feature of 5G technology and not 4G,” the submission said. It therefore argues that differentiated treatment on 4G cannot be characterised as network slicing.</p>
+
+
+
+<p class="wp-block-paragraph">The submission also points to TRAI’s April 2022 recommendations on spectrum identified for IMT/5G, which <strong>recognised network slicing within the 5G private-network</strong> and enterprise-service framework and recommended specific licensing provisions for such uses.</p>
+
+
+
+<p class="wp-block-paragraph">It consequently asks TRAI to maintain a <strong>“clear and enforceable distinction”</strong>: general QoS parameters can remain technology-neutral, but <strong>network-slicing obligations</strong> should apply only where a genuine 5G slice exists. Treating both as a single category, it said, could impose slicing obligations on conventional 4G QoS mechanisms while reducing genuine 5G slicing to “<strong>ordinary priority handling</strong>”.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>3. 21-day advance notice would undermine network slicing</strong></p>
+
+
+
+<p class="wp-block-paragraph">In its September 2 comments, <strong>Airtel opposed</strong> TRAI’s proposal requiring operators planning a new 5G network slice to provide details of <strong>proposed and existing slices 21 days in advance</strong>, including information demonstrating sufficient capacity.</p>
+
+
+
+<p class="wp-block-paragraph">The company said the requirement should be <strong>“dropped in its entirety”</strong>, arguing that network slicing is intended to provide “agility, flexibility and rapid deployment of differentiated network capabilities for specific requirements”.</p>
+
+
+
+<p class="wp-block-paragraph">The comments point to possible enterprise deployments, industrial applications, major events, emergency-response requirements and specialised services. A mandatory 21-day notification period, it said, could <strong>prevent operators from responding to such requirements promptly</strong> and turn an internal network decision into “a regulatory approval-like process”.</p>
+
+
+
+<p class="wp-block-paragraph">The comments also describe network slicing as a “nascent and rapidly evolving technology” and argue that regulation should accommodate developing use cases rather than establish a rigid ex-ante process. The company therefore asks TRAI <strong>not to introduce</strong> any requirement that operates as an <strong>ex-ante approval mechanism</strong> for creating a new slice.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>4. Focus on consumer impact rather than how a slice is configured</strong></p>
+
+
+
+<p class="wp-block-paragraph">Airtel’s comments propose that TRAI address the potential impact of slicing through existing customer-facing QoS requirements rather than regulating the creation of individual slices.</p>
+
+
+
+<p class="wp-block-paragraph">The submission says the concern is whether slicing could affect subscribers using the non-sliced portion of a network.</p>
+
+
+
+<p class="wp-block-paragraph">However, “this concern is already capable of being addressed through the existing network availability, throughput/speed and other applicable QoS benchmarks”. If a slice <strong>causes material degradation</strong>, the company argues, that impact should <strong>appear in customer-facing parameters</strong>.</p>
+
+
+
+<p class="wp-block-paragraph">It therefore proposes that any information TRAI considers necessary be collected after deployment, preferably quarterly. Such reporting could <strong>cover the number of slices, their broad use case, high-level parameters and confirmation</strong> that applicable QoS requirements were maintained.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>5. Airtel points to the US and UK for regulatory cover</strong></p>
+
+
+
+<p class="wp-block-paragraph">The company also leaned on comparative regulatory practice to <strong>argue against an ex-ante approval process</strong>. Airtel says TRAI has “not <strong>indicated any international precedent</strong> for the proposed framework” and that it is unaware of any jurisdiction imposing a mandatory prior-notification requirement before a slice can be created.</p>
+
+
+
+<p class="wp-block-paragraph">It cites the <strong>US Federal Communications Commission</strong> as having taken a <strong>monitoring rather than restricting approach</strong>, allowing slicing to keep developing while watching for effects on broadband performance rather than imposing a blanket ex-ante restriction. It draws a similar comparison with UK regulator Ofcom’s work on 5G slicing, which the submission says recognises the technology’s potential for demanding use cases such as emergency communications, advanced manufacturing and energy distribution, while highlighting the flexibility and agility slicing can provide.</p>
+
+
+
+<p class="wp-block-paragraph">On that basis, Airtel argues the <strong>Indian proposal would be more restrictive</strong> than anything currently in force in either the US or the UK, and asks TRAI to favour post-facto monitoring over prior clearance accordingly.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Also read:</strong></p>
+
+
+
+<ul class="wp-block-list">
+<li><a href="https://www.medianama.com/2026/09/223-network-slicing-medianama-trai/">Net Neutrality regulations should govern network slices as well – MediaNama submission to TRAI</a></li>
+
+
+
+<li><a href="https://www.medianama.com/2026/08/223-trai-5g-network-slicing-quality-of-service/">TRAI proposes rules to include 5G network slicing under Quality-of-Service regulations</a></li>
+</ul>
+
+
+
+<p class="wp-block-paragraph"></p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-airtel-trai-network-slicing-comments/">Why Airtel says 5G network slicing should be treated differently from regular network quality rules</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></content:encoded>
+					
+		
+		
+			</item>
+		<item>
+		<title>Discord changes its age verification approach after backlash. What must users prove now?</title>
+		<link>https://www.medianama.com/2026/09/223-discord-age-verification-backlash/</link>
+		
+		<dc:creator><![CDATA[Aakriti Bansal]]></dc:creator>
+		<pubDate>Wed, 23 Sep 2026 07:07:52 +0000</pubDate>
+				<category><![CDATA[News]]></category>
+		<category><![CDATA[age verification]]></category>
+		<category><![CDATA[Discord]]></category>
+		<category><![CDATA[Platform regulation]]></category>
+		<guid isPermaLink="false">https://www.medianama.com/?p=337477</guid>
+
+					<description><![CDATA[<p>Discord will use account signals to place users in age groups, saying more than 90% will not need to confirm their age. It has also named its verification vendors and added alternatives to face and ID checks.</p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-discord-age-verification-backlash/">Discord changes its age verification approach after backlash. What must users prove now?</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></description>
+										<content:encoded><![CDATA[
+<p class="wp-block-paragraph">Discord will place every user in an age group by reading <strong>account signals</strong> such as how long the account has existed and which servers it belongs to. <strong>More than 90% of users will never confirm their age</strong>, the company <a href="https://discord.com/blog/safer-for-teens-same-discord-for-adults">said</a> on September 22. It named its age-assurance vendors the same day, eight months after it delayed a rollout that would have required a face scan or an identity document.</p>
+
+
+
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">&#8220;We believe meeting age requirements shouldn&#8217;t require ID checks or selfies for everyone,&#8221; Stanislav Vishnevskiy, Discord&#8217;s chief technology officer, said in the announcement. </p>
+</blockquote>
+
+
+
+<p class="wp-block-paragraph">&#8220;We&#8217;d prefer to give you more choices, including less intrusive options that don&#8217;t require biometrics or sensitive personal data&#8221;, he added.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>What the model reads:</strong> Discord&#8217;s age estimation model looks at the communities, servers and games an account connects to, how many channels and servers it is active in, and how old the account is. It <strong>does not read messages, calls or other content</strong>, and no single server or friend decides an age group. Discord said the model matches the accuracy of biometric methods, and that it will make mistakes. The model <strong>does not currently run for users in the UK and Australia</strong>.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>The three age groups:</strong> Users can check their group under User Settings, then Account Status.</p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>Adult (18+):</strong> Nothing changes.</li>
+
+
+
+<li><strong>Teen (13-17):</strong> Messages from non-friends go to a requests inbox. Users get an alert before accepting a friend request from someone they share no mutual friends or small server with. Sensitive images get blurred or blocked, and age-restricted servers, channels and bot commands stay inaccessible. Full profile details and activity stay visible only to friends and people in smaller shared servers.</li>
+
+
+
+<li><strong>Unconfirmed:</strong> Discord lacks enough signal to assign a group. These accounts get the same protections as teen accounts, except their profile details stay visible to everyone in their shared servers.</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph"><strong>When users face a check:</strong> Discord prompts for age assurance only when a user wants to reach content its sensitive-content filters flag, enter age-restricted spaces, or change certain settings.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>The methods and what each one shares:</strong> Discord <a href="https://discord.com/safety/age-assurance-on-discord-vendors-methods-and-your-data">published</a> its vendor list on September 22. Its vendor <strong>k-ID</strong> supports four methods, and three more rely on accounts users already hold. Availability varies by region and device.</p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>Facial age estimation:</strong> The software analyses a video selfie on the user&#8217;s device, and the selfie is deleted from the device immediately afterwards. Discord receives only an estimated age.</li>
+
+
+
+<li><strong>ID document scan and selfie:</strong> k-ID sends the identity document image to <strong>Veratad</strong>, which confirms the document and extracts the age. Both the selfie and extracted data get deleted after verification.</li>
+
+
+
+<li><strong>Credit card check:</strong> k-ID routes card details to <strong>Stripe</strong>, which runs a temporary charge under $0.50 and refunds it within 14 business days. Stripe retains the last four digits and a financial record, under its obligations as a payment processor.</li>
+
+
+
+<li><strong>AgeKey:</strong> A reusable credential stored on the device as a passkey. Neither Discord nor k-ID can see where a user created it or where they use it.</li>
+
+
+
+<li><strong>Google Wallet:</strong> Shares an age range and issuing country from a passport already stored there. It currently supports passports from Brazil, Singapore, Taiwan, the UK and the United States.</li>
+
+
+
+<li><strong>Apple App Store and Google Play Store:</strong> Share an age range, such as &#8220;18+&#8221;, that the account already holds.</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph"><strong>If the model gets it wrong:</strong> Users can retry the same method or try another under Account Status. Where other methods are exhausted, some accounts become eligible for a <strong>manual review</strong> in which a k-ID representative examines an identity document and selfie. Discord offers this through a direct message or through the appeal route for a ban over the minimum age requirement, and users cannot select it themselves.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>What Discord requires of vendors:</strong> Vendors must collect only what a check needs, and <strong>delete it permanently</strong> once the check finishes. They cannot use the information for advertising, to build profiles, or to train models. Discord writes these terms into its contracts, and applies them to any third-party partners its vendors use. Any vendor offering facial age estimation must <strong>run it entirely on the user&#8217;s device</strong>.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>What changed since February:</strong> Discord announced on <a href="https://www.medianama.com/2026/02/223-discord-teen-by-default-settings-globally-next-month/">February 9</a> that it would roll out age assurance worldwide from early March, using facial age estimation or an identity document. Users objected, and Discord <a href="https://discord.com/press-releases/discord-launches-teen-by-default-settings-globally">delayed</a> the rollout on February 24 &#8220;to expand verification options, increase vendor transparency, and publish detailed technical documentation&#8221;. Vishnevskiy wrote at the time that the company &#8220;missed the mark&#8221;, <a href="https://techcrunch.com/2026/02/24/discord-delays-global-rollout-of-age-verification-after-backlash/">TechCrunch</a> reported.</p>
+
+
+
+<p class="wp-block-paragraph"> Discord has since added the credit card, AgeKey and platform-account methods, published the vendor list, and released the model methodology. It also said on September 22 that it has &#8220;fully retired&#8221; the manual review process with a customer service vendor that led to its <strong>2025 data breach</strong>, in which hackers took about <strong>70,000 government identity images</strong> users had submitted for age verification.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Why it matters</strong>: <strong>Rule 10 of the <a href="https://www.dpdpa.com/dpdparules/rule10.html" data-type="link" data-id="https://www.dpdpa.com/dpdparules/rule10.html">Digital Personal Data Protection Rules,</a> 2025</strong> requires platforms to obtain verifiable consent from a parent before processing a child&#8217;s data, and to verify that the parent is an adult using reliable identity details or a virtual token. Participants at MediaNama&#8217;s <a href="https://www.medianama.com/2026/09/223-issue-brief-age-verification-social-media-children/">roundtables</a> in May and July argued that such checks cannot work without identifying everyone.</p>
+
+
+
+<p class="wp-block-paragraph">&#8220;To verify who&#8217;s a child, they&#8217;ll have to verify everyone who&#8217;s using a service,&#8221; Nikhil Pahwa, founder and editor-in-chief of MediaNama, <a href="https://www.medianama.com/2026/05/223-privacy-surveillance-implications-age-verification-scale/">said</a> at the Bengaluru roundtable. &#8220;Once that verification mechanism comes in, it will be used for everything.&#8221; He added that in India, the mechanism has one destination. &#8220;Let&#8217;s be very clear. All age verification in India becomes Aadhaar verification,&#8221; he said.</p>
+
+
+
+<p class="wp-block-paragraph">Speakers at the roundtable also opposed the biometric methods Discord retains as options. &#8220;I would not be very comfortable with a hardware company, any kind of company or government for that matter, running facial recognition on my child,&#8221; one participant said. Another said governments and regulators had already recognised that &#8220;the error rates are high&#8221; and &#8220;the privacy risks and other types of risks are extremely high&#8221;.</p>
+
+
+
+<p class="wp-block-paragraph">Participants argued instead for platform design rules. Pahwa pointed to the UK&#8217;s <strong>age-appropriate design code</strong>, which requires &#8220;default settings as high privacy&#8221;, &#8220;data minimisation&#8221;, switching &#8220;geolocation options off&#8221;, and turning &#8220;profiling off by default&#8221;. Discord&#8217;s teen defaults follow that pattern, and its age model assigns a group without identifying anyone.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Questions sent:</strong> MediaNama has sent questions to Discord. We will update this story when the company responds.</p>
+
+
+
+<ol class="wp-block-list">
+<li>Does the age estimation model run for users in India? The blog post notes it is &#8220;not currently available for Discord users in the UK and Australia&#8221;.</li>
+
+
+
+<li>Which age confirmation methods does Discord offer users in India? Google Wallet&#8217;s ID pass currently supports passports from Brazil, Singapore, Taiwan, the UK and the United States.</li>
+
+
+
+<li>India&#8217;s Digital Personal Data Protection Rules, 2025 require platforms to obtain verifiable consent from a parent before processing a child&#8217;s data, and to verify that the parent is an adult. How does Discord obtain that consent for Indian users aged 13 to 17?</li>
+
+
+
+<li>The post says teen safety protections &#8220;may vary slightly depending on where you live&#8221;. Do the protections for Indian users differ from those it describes?</li>
+
+
+
+<li>Discord says it determines age groups &#8220;at an accuracy level matching what&#8217;s possible with biometrics&#8221;. What accuracy rate does the model achieve, and what share of users does it misclassify?</li>
+
+
+
+<li>Discord says it has &#8220;fully retired&#8221; the manual review process that led to the September 2025 data breach. What happened to the government identity images exposed in that breach, and has Discord deleted the copies it held?</li>
+</ol>
+
+
+
+<p class="wp-block-paragraph">Also read:</p>
+
+
+
+<ul class="wp-block-list">
+<li><a href="https://www.medianama.com/2026/02/223-discord-teen-by-default-settings-globally-next-month/" data-type="link" data-id="https://www.medianama.com/2026/02/223-discord-teen-by-default-settings-globally-next-month/">Discord Says Teen-By-Default Settings To Be Rolled Out Globally In March 2026</a></li>
+
+
+
+<li><a href="https://www.medianama.com/2025/04/223-discord-experimental-age-verification-system-uk-australia/">Discord Rolls Out Experimental Age Verification System in the UK and Australia</a></li>
+</ul>
+
+
+
+<p class="wp-block-paragraph"></p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-discord-age-verification-backlash/">Discord changes its age verification approach after backlash. What must users prove now?</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></content:encoded>
+					
+		
+		
+			</item>
+		<item>
+		<title>Understanding why Amazon is blocking Meta’s Muse agent</title>
+		<link>https://www.medianama.com/2026/09/223-amazon-blocking-muse/</link>
+		
+		<dc:creator><![CDATA[Nikhil Pahwa]]></dc:creator>
+		<pubDate>Wed, 23 Sep 2026 04:44:03 +0000</pubDate>
+				<category><![CDATA[News]]></category>
+		<category><![CDATA[Amazon]]></category>
+		<category><![CDATA[Blocking]]></category>
+		<category><![CDATA[Meta]]></category>
+		<category><![CDATA[Muse]]></category>
+		<guid isPermaLink="false">https://www.medianama.com/?p=337474</guid>
+
+					<description><![CDATA[<p>Amazon is blocking customer-authorised AI agents from shopping on its platform. The move protects its customer relationship and advertising business, but could eventually invite antitrust scrutiny.</p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-amazon-blocking-muse/">Understanding why Amazon is blocking Meta’s Muse agent</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></description>
+										<content:encoded><![CDATA[
+<p class="wp-block-paragraph"><em>Note: This article was originally published on Reasoned and is being cross-posted on MediaNama. Read the original version here: [<a href="https://www.reasoned.live/p/understanding-why-amazon-is-blocking">link</a>].</em></p>
+
+
+
+<p class="wp-block-paragraph"><strong>A bridge too far</strong></p>
+
+
+
+<p class="wp-block-paragraph">I want you to look at Amazon’s blocking of Meta’s Muse Agent from a different lens:</p>
+
+
+
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">Amazon is blocking its customers from using an agent to buy on Amazon.</p>
+</blockquote>
+
+
+
+<p class="wp-block-paragraph">A Muse agent on Amazon isn’t an “unauthorised agent”. It’s an agent authorised by a customer to shop on its behalf.</p>
+
+
+
+<p class="wp-block-paragraph">This stops:</p>
+
+
+
+<ul class="wp-block-list">
+<li>Scheduled repeat standard purchases (Amazon itself has a repeated purchase system)</li>
+
+
+
+<li>Price discovery and comparison</li>
+
+
+
+<li>Price watching, wherein a customer can ask an agent to buy at a particular price.</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">These are not the first agents that Amazon has blocked: It has repeatedly blocked Perplexity agents, <a href="https://chatgptiseatingtheworld.com/wp-content/uploads/2025/11/Amazon.com-Servs.-v.-Perplexity-Nov.-4-2025-COMPLAINT.pdf">to the point of suing perplexity</a> (PDF) in November last year, saying:</p>
+
+
+
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">Amazon then set up a technological barrier to restrict the Comet AI agent from covertly accessing private customer accounts. In response, Perplexity released a Comet software update specifically designed so that the Comet AI agent could evade that technological barrier.</p>
+
+
+
+<p class="wp-block-paragraph">And when Amazon again addressed Perplexity’s unauthorized conduct with Perplexity on two separate occasions, Perplexity refused to stop. Perplexity’s CEO understood that Perplexity was deliberately flouting Amazon’s rules, but had no legitimate justification for why Perplexity would not act honestly and transparently.</p>
+</blockquote>
+
+
+
+<p class="wp-block-paragraph">For publishers, it’s an arms race trying to keep out agents: Cloudflare blocks them, but browser use itself is evolving to beat blocking. However, unlike in the case of publishers, where AI platforms retrieve content and offer little or no value, in commerce they result in a monetary transaction.</p>
+
+
+
+<p class="wp-block-paragraph">In the traditional sense, a retailer should ideally want to increase footfalls, enable repeat purchases, bring in more customers and in a world where retailers do price matching in order to retain customers, price discovery, comparison and watching should be no issue. Still, it is turning away customers who use agents. Why?</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Why Amazon is blocking bots</strong></p>
+
+
+
+<p class="wp-block-paragraph">It isn’t just Amazon blocking bots: Shopify, which created the Universal Commerce Protocol along with Google, blocks “unauthorised” bots, <a href="https://www.reasoned.live/p/agentic-commerce-is-ready-the-merchants">as I found out while building Rebuy</a>.</p>
+
+
+
+<p class="wp-block-paragraph">The advent and growing popularity of personal AI agents is going to change the Internet landscape because of the recent advent of easy-to-use, convenient and effortless personal agents like Muse, Instinct and Grok Bot are. That tribe is growing rapidly, and <a href="https://assistantbenchmark.com/">Assistant Benchmark currently lists 122 agents</a>. Why are merchants wary of them?</p>
+
+
+
+<p class="wp-block-paragraph"><strong>First, authorisation can be contested and lead to more returns.</strong> Think back to when Alexa (ironically) placed automated orders for hundreds of households. Incorrect purchases or purchases by mistake can increase operating costs for merchants without the requisite returns. This is where authorisation differs from identification: even if you might identify a bot as user-initiated, how do you prove initiation and authentication for a transaction? That’s where perhaps payment gateway authentication comes in.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Second, agents can hallucinate while making purchases,</strong> and similar to whether there was authorisation, a question remains: how much was authorised? What if an agent buys 10 instead of 1 item? <a href="https://www.visa.com/en-us/solutions/intelligent-commerce">This is what Visa Intelligent Commerce tries to address</a> through prior authentication rules, and in India, NPCI’s UAP will also seek to address, but we need to <a href="https://www.reasoned.live/p/ai-agents-need-wallets">ringfence risk for both payment platforms and merchants</a>, with pre-authorised wallets, so that the risk transfers to the users from the merchants.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Third, it is about increasing Average Revenue Per User (ARPU):</strong> Merchants want users on their platforms in order to show them related items, items they’ve browsed before, and show advertising to them. Advertising is now a significant part of Amazon’s revenue.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Fourth, it is about owning the customer:</strong> How many shopping apps do you have on your phone? As one founder told me once: <a href="https://www.reasoned.live/p/how-messaging-needs-to-evolve-for">he wants WhatsApp as his only interface</a>. Personal apps like Must and Instinct threaten Amazon’s relationship with the customer. All businesses focus on increasing Lifetime Value (LTV) per customer by trying to become the default for something.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>An Antitrust case in the making</strong></p>
+
+
+
+<p class="wp-block-paragraph">Agents that do things for us threaten to become the default for everything for us. Every single application, service and platform that integrates with agents threatens to be relegated to the idea of becoming a tool-call for a job-to-be-done.</p>
+
+
+
+<p class="wp-block-paragraph">Amazon isn’t just a marketplace: it’s the foundation of the Amazon empire.</p>
+
+
+
+<p class="wp-block-paragraph">Blocking bots and refusing interoperability is Amazon’s way of preventing a bridge across its moat. The only bridge it will allow is its own: the only agent Amazon will want to authorise is its own. Expect a bot from Amazon eventually.</p>
+
+
+
+<p class="wp-block-paragraph">That will be the beginning of an antitrust case: if the only bot that Amazon allows is its own. Amazon will eventually be forced to become interoperable, <a href="https://law.justia.com/cases/federal/appellate-courts/ca9/26-1444/26-1444-2026-08-04.html">just as its injunction against Perplexity was vacated</a> because the customer, and not Perplexity, was using Comet to access Amazon. Then the battle will shift to <em>how</em> it enables interoperability. Watch this space.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Related reads:</strong></p>
+
+
+
+<ul class="wp-block-list">
+<li><a href="https://www.reasoned.live/p/agentic-commerce-is-ready-the-merchants">Agentic commerce is ready, the merchants aren’t</a></li>
+
+
+
+<li><a href="https://www.reasoned.live/p/how-messaging-needs-to-evolve-for">How messaging needs to evolve for AI agents</a></li>
+
+
+
+<li><a href="https://www.reasoned.live/p/why-commerce-isnt-ready-for-ai-yet">Why commerce isn’t ready for AI yet</a></li>
+
+
+
+<li><a href="https://www.reasoned.live/p/when-should-ai-agents-need-an-identity">When should AI agents need an identity card?</a></li>
+
+
+
+<li><a href="https://www.reasoned.live/p/why-ai-is-forcing-interoperability">Why AI is forcing your apps to talk to each other &#8212; and what that changes</a></li>
+</ul>
+
+
+
+<p class="wp-block-paragraph"></p>
+<p>The post <a href="https://www.medianama.com/2026/09/223-amazon-blocking-muse/">Understanding why Amazon is blocking Meta’s Muse agent</a> appeared first on <a href="https://www.medianama.com">MEDIANAMA</a>.</p>
+]]></content:encoded>
+					
+		
+		
+			</item>
+	</channel>
+</rss>
+
+<!--
+Performance optimized by W3 Total Cache. Learn more: https://www.boldgrid.com/w3-total-cache/?utm_source=w3tc&utm_medium=footer_comment&utm_campaign=free_plugin
+
+Page Caching using Disk: Enhanced (Requested URI is rejected) 
+Minified using Disk
+
+Served from: www.medianama.com @ 2026-09-23 18:30:19 by W3 Total Cache
+-->

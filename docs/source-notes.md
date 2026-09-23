@@ -272,3 +272,28 @@ activity, so this can be probed as soon as the owner says so.
 | V9 (scrip codes) | still unresolved; moot while the source is disabled |
 
 *Not legal advice. The ruling is the owner's.*
+
+---
+
+## `sources probe` — 2026-09-23 21:20 IST
+
+| Source | Row | Verdict | HTTP | Content-type | Items | Selector hits | Note |
+|---|---|---|---:|---|---:|---:|---|
+| `rbi_notifications` | V1 | **FAIL** |  |  |  |  | FetchError: https://www.rbi.org.in/notifications_rss.xml: HTTP 418 |
+| `rbi_press_releases` | V2 | **FAIL** |  |  |  |  | FetchError: https://www.rbi.org.in/pressreleases_rss.xml: HTTP 418 |
+| `rbi_circular_index` | V3 | **FAIL** |  |  |  |  | FetchError: https://website.rbi.org.in/web/rbi/notifications/rbi-circulars: HTTP 418 |
+| `rbi_drafts` | V4 | **FAIL** |  |  |  |  | FetchError: https://website.rbi.org.in/web/rbi/notifications/draft-notifications: HTTP 418 |
+| `sebi_rss` | V6 | **PASS** | 200 | text/xml | 30 |  |  |
+| `npci_upi` | V7 | **FAIL** | 200 | text/html | 0 | 0 | configured selector matched nothing |
+| `npci_rupay` | V7 | **FAIL** | 200 | text/html | 0 | 0 | configured selector matched nothing |
+| `npci_imps` | V7 | **FAIL** | 200 | text/html | 0 | 0 | configured selector matched nothing |
+| `npci_nach` | V7 | **FAIL** | 200 | text/html | 0 | 0 | configured selector matched nothing |
+| `npci_aeps` | V7 | **FAIL** | 200 | text/html | 0 | 0 | configured selector matched nothing |
+| `editorial_entrackr` | V10 | **FAIL** |  |  |  |  | FetchError: https://entrackr.com/feed/: HTTP 404 |
+| `editorial_medianama` | V10 | **PASS** | 200 | application/rss+xml | 10 |  |  |
+| `editorial_finshots` | V10 | **PASS** | 200 | application/rss+xml | 15 |  |  |
+| `reddit_indiainvestments` | V11 | **FAIL** |  |  |  |  | RobotsDisallowed: robots.txt disallows https://www.reddit.com/r/IndiaInvestments/new/.rss |
+| `reddit_fintech` | V11 | **FAIL** |  |  |  |  | RobotsDisallowed: robots.txt disallows https://www.reddit.com/r/fintech/new/.rss |
+| `reddit_developersindia` | V11 | **FAIL** |  |  |  |  | RobotsDisallowed: robots.txt disallows https://www.reddit.com/r/developersindia/search.rss?q=UPI+OR+RBI+OR+NPCI+OR+fintech&restrict_sr=on&sort=new&t=week |
+
+Not resolvable by this command: V12, V13, V14, V15, V16, V8, V9 — see the register above.
