@@ -1,6 +1,6 @@
-"""`pipeline tick` (§2.2, §2.4): parse → rules → link, in order, as one job.
+"""`pipeline tick` (§2.2, §2.4): parse → rules → llm → link, in order, as one job.
 
-Phase 1 chains the stages that exist. Phases 2-4 add *extract-llm*, *embed* and *thread* after them; the
+Phase 2 adds *extract-llm*, skipped with a reason when no `LLM_MODEL` is set. Phases 3-4 add *embed* and *thread*; the
 tick's shape does not change. Each stage runs in its own transaction, so a crash in one is recorded and
 the stages after it still run — they are independent functions of database state (§2.2). The heartbeat
 that ``/health`` reads (`pipeline_state['pipeline.tick']`) is written **only if every stage finished**: a
@@ -23,11 +23,13 @@ from sqlalchemy.orm import Session
 
 from regthreads.db.engine import session as default_session
 from regthreads.db.repo import pipeline_state
+from regthreads.extract.llm import runner as llm_runner
+from regthreads.extract.llm.client import call_llm
 from regthreads.extract.rules import runner as rules_runner
 from regthreads.link import citations
 from regthreads.logging import get_logger
 from regthreads.parse import runner as parse_runner
-from regthreads.settings import get_settings
+from regthreads.settings import Settings, get_settings
 from regthreads.stage import StageReport
 
 log = get_logger(__name__)
@@ -54,7 +56,14 @@ class TickReport:
         return out
 
 
-def tick(*, data_dir: Path | None = None, session_factory: SessionFactory = default_session) -> TickReport:
+def tick(
+    *,
+    data_dir: Path | None = None,
+    session_factory: SessionFactory = default_session,
+    settings: Settings | None = None,
+    llm_caller: llm_runner.Caller | None = None,
+    llm_limit: int = 50,
+) -> TickReport:
     root = data_dir or get_settings().data_dir
     report = TickReport()
     transient: dict[uuid.UUID, str] = {}
@@ -74,6 +83,10 @@ def tick(*, data_dir: Path | None = None, session_factory: SessionFactory = defa
 
     stage("parse", parse)
     stage("extract_rules", lambda s: rules_runner.run(s, transient_texts=transient))
+    stage(
+        "extract_llm",
+        lambda s: llm_runner.run(s, settings=settings, caller=llm_caller or call_llm, limit=llm_limit),
+    )
     stage("link_citations", citations.run)
 
     if report.ok:

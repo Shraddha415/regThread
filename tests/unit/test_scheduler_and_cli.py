@@ -114,3 +114,9 @@ def test_fetch_without_a_contact_email_stops_with_an_actionable_message() -> Non
     """NFR-4: no real address, no request. (The unit environment has none and no database either.)"""
     result = CliRunner().invoke(app, ["fetch", "rbi_notifications"])
     assert result.exit_code == 2
+
+
+def test_npci_is_hourly_by_day_and_three_hourly_by_night() -> None:
+    trigger = scheduler.npci_trigger()
+    after = lambda h, m: trigger.get_next_fire_time(None, at(h, m) + dt.timedelta(seconds=1))  # noqa: E731
+    assert after(8, 0) == at(9, 0) and after(21, 10) == at(23, 0) and after(23, 0) == dt.datetime(2026, 9, 24, 2, 0, tzinfo=IST)

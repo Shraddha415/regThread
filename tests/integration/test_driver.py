@@ -147,16 +147,16 @@ def test_a_failing_document_is_a_partial_run_and_does_not_stop_the_others(clean_
         url = str(request.url)
         if url == FEED_URL:
             return httpx.Response(200, content=feed(bad, LANDING))
-        return httpx.Response(403) if url == bad else page("Fine.")
+        return httpx.Response(404) if url == bad else page("Fine.")
 
     with Session(bind=clean_db) as s:
         source = sebi_source(s)
         report = driver.run(s, source, client_for(httpx.MockTransport(handler)), data_dir=tmp_path)
         s.commit()
-        assert report.status == "partial" and report.items_new == 1 and len(report.errors) == 1
+        assert report.status == "partial" and report.items_new == 1 and len(report.errors) == 1 and report.restricted == []
         assert s.execute(select(func.count()).select_from(Event)).scalar_one() == 1
         run = s.execute(select(FetchRun)).scalar_one()
-        assert run.status == RunStatus.PARTIAL and "403" in (run.error or "")
+        assert run.status == RunStatus.PARTIAL and "404" in (run.error or "")
         # D-042: a document failure is not a source failure and must not move the breaker
         assert sources_repo.load_breaker(s.get(Source, source.id))[0] == 0  # type: ignore[arg-type]
 

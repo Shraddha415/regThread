@@ -1,0 +1,1 @@
+SYNTHETIC. `synthetic_gold.jsonl` was written by hand to exercise the evaluation harness (tests/integration/test_eval_stage.py). The labels are not about any real document and say nothing about extraction quality. The real gold set is tests/gold/gold_v1.jsonl, which a person has to label.

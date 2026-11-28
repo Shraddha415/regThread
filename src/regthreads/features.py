@@ -25,7 +25,7 @@ class Feature:
     default: bool = True
 
 
-#: Phase 1 introduces the four pipeline stages below. Later phases append to this tuple.
+#: Phase 1 introduced the four pipeline stages; Phase 2 adds ocr, llm_extraction and relevance_gate.
 REGISTRY: tuple[Feature, ...] = (
     Feature("fetch", "Collect from sources", "Download new documents from the enabled RBI and SEBI sources."),
     Feature("parse", "Read documents", "Turn downloaded PDFs and pages into text and detect their language."),
@@ -38,6 +38,21 @@ REGISTRY: tuple[Feature, ...] = (
         "link_citations",
         "Connect cited circulars",
         "Link a document to the earlier circulars it cites, and resolve citations that were waiting.",
+    ),
+    Feature(
+        "ocr",
+        "Read scanned pages",
+        "Run text recognition on PDF pages that are scans. Needs Tesseract; without it scans keep native text only.",
+    ),
+    Feature(
+        "llm_extraction",
+        "Summarise with the language model",
+        "Ask the language model to write summaries and fill what the rules missed. It costs money, within the caps.",
+    ),
+    Feature(
+        "relevance_gate",
+        "Filter out irrelevant documents",
+        "Skip documents that are clearly not about payments or lending. Off, every document counts as relevant.",
     ),
 )
 _BY_KEY = {f.key: f for f in REGISTRY}

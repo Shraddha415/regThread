@@ -35,7 +35,8 @@ def serve(url: str, fixture: str, content_type: str, seen: list[str] | None = No
 def test_every_phase_1_source_has_an_adapter_and_each_key_is_unique() -> None:
     keys = set(base.registered_keys())
     assert {"rbi_notifications", "rbi_press_releases", "rbi_circular_index", "rbi_drafts", "sebi_rss"} <= keys
-    assert base.get_adapter("npci_upi") is None  # Phase 2
+    assert base.get_adapter("npci_upi") is not None  # Phase 2 (disabled in config)
+    assert base.get_adapter("reddit_fintech") is None  # Phase 4
 
 
 def test_registering_twice_is_an_error() -> None:

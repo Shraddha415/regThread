@@ -1494,3 +1494,143 @@ Text under 40 letters is not classified.
 a real regulation, and langdetect is unreliable on short or numeric text. The Hindi twins that exist are
 exactly what the script check catches, and `skip_url_patterns` (`/hi/`, `/hindi/`) already stops most of them
 before download.
+
+---
+
+## Phase 2 — NPCI, OCR, relevance, LLM extraction (2026-11-29, offline)
+
+### 2026-11-29 IST — D-113 · impl · NPCI is built against synthetic pages, ships disabled, and a 401/403 is counted apart
+
+**What.** `fetch/adapters/npci.py` registers one `NpciListAdapter` per NPCI key (all seven). It selects items
+with `config.item_selector`, hashes the sorted hrefs, reads a date printed in the same list row, flags titles
+containing "Addendum", and leaves the reference to the rules stage. Every NPCI source in `config/sources.yaml`
+now has `enabled: false`. The only listing it is tested on is `tests/fixtures/npci_upi/synthetic/listing.html`,
+written from §4.3's description, with a README line saying so. A 401/403 on a document is recorded in
+`FetchReport.restricted` and logged; it is not an error, not a `partial` run and never a breaker failure.
+
+**Why.** V7 is FAIL: NPCI answers 403 and the saved `listing.html` is an SPA shell with no circulars, so any
+selector or date markup here is a guess and must not run against the live site. Documents never carried a
+breaker key (D-095); the new part is that a members-only PDF no longer makes the run `partial`. The listing
+hash is compared only with the latest `ok`/`skipped` run (`fetch.last_listing_hash`), because a `partial`
+run has items that must be retried even if the page did not change. **Known limit:** a members-only
+circular is retried only when the listing changes, since an unchanged listing is skipped.
+
+### 2026-11-29 IST — D-114 · impl · An addendum cites its base circular and is not given the base's number
+
+**What.** For NPCI, a title containing "Addendum" no longer yields an own reference from the title; the
+OC number in it becomes a citation in the short form (`NPCI/UPI/OC-95`), which resolves through the base's
+`kind='short'` alias and, because the change-type rule reads "addendum" as an amendment, gives a `cites` and an
+`amends` edge. Every NPCI own reference now also stores its short form as an alias.
+
+**Why.** §4.3: "Title contains `Addendum` → amendment, cited base OC becomes a `cites` + `amends` edge". Building
+the addendum's own reference from "Addendum to OC 95" would have given two documents the same identity, and the
+second would have been merged away as a duplicate (§5.0) — found when a test did exactly that.
+
+### 2026-11-29 IST — D-115 · impl · OCR: injectable engine, rendering in `pdf.py`, a missing binary is a note
+
+**What.** `parse/ocr.py`: `OcrEngine.image_to_text(png)`, `PdfOcr` (renders each scanned page at 300 dpi through
+`parse/pdf.render_page_png`, at most 30 pages, counts the rest in `skipped_pages`) and `TesseractEngine`
+(pytesseract, imported lazily). If the binary is missing it raises `OcrUnavailable`; the parse runner logs it,
+keeps the native text, and stores `parse_error = "ocr_unavailable: …"` on a document that still parsed (a
+non-fatal note). A scan with *no* native text and no OCR fails as before, but the message now names the
+cause. `text_method` is `native` / `mixed` / `ocr`; `ocr_pages` counts the pages the engine read; a scan longer
+than 30 pages keeps `parse_error = "ocr_truncated: …"`. OCR text replaces a page's native text only when it is
+longer. The `ocr` feature switch turns it off.
+
+**Why.** Tesseract is not installed here, so nothing OCR-related could be run for real; every test uses a fake
+engine, and the real engine's only tested behaviour is that it fails politely. Rendering a page is PDF work,
+so it lives in `parse/pdf.py` — the one module allowed to import `pymupdf` (invariant test). **Not verified:**
+Tesseract's output quality on real RBI/NPCI scans, and the 200-character threshold.
+
+### 2026-11-29 IST — D-116 · impl · Relevance wiring: three eligibility rules, an `irrelevant` exit, and a gate switch
+
+**What.** `relevance.needs_llm` is F058/F059 as written: `score ≥ 0.3`, or any vertical in the 0.25–0.55 band, or a
+regulator document whose `applies_to_confidence ≤ 0.40`. A `rules_done` event that fails it becomes `skipped`
+with `review_reason='irrelevant'` and never costs a call. `passes_editorial_gate` (editorial/community items
+need a gate term, else they are `skipped` with `editorial_gate` by the rules stage) and `is_digest_eligible`
+(`≥ 0.5` and not only `other`) exist as pure functions. The `relevance_gate` switch off means: SEBI items are not
+capped, the editorial gate passes, every event is sent to the model, and digest eligibility is true.
+
+**Why.** §2.2 says irrelevant events end `skipped` and budget-stopped ones stay `rules_done`; the first has to
+be a status so the event leaves the queue. Nothing consumes `is_digest_eligible` yet — the digest and Atom feed
+are Phase 4 — so it is tested but not wired into a query; Phase 4 must use it rather than re-derive the 0.5.
+
+### 2026-11-29 IST — D-117 · impl · The LLM stage: order, limits, failures, and what stops it
+
+**What.** `extract/llm/runner.py`. Candidates are `rules_done` events plus `llm_done` events below
+`EXTRACTION_VERSION` (re-extraction), ordered regulators → exchanges → rest, then relevance descending. The input is
+the §5.6 metadata header (rules' provisional values, index `department`/`meant_for`) plus the head-and-tail text
+window (`LLM_MAX_INPUT_CHARS`, 4,000-character tail). Every call goes through `Budget.check`, is logged in
+`llm_calls` (failures too, tokens 0 when the client reported none), is validated with Pydantic, and gets one repair
+retry with `Previous output failed validation: <error>` appended. Still invalid: the event stays `rules_done`,
+`needs_review` with `llm_schema_invalid`, counted in `extraction_meta.llm_failures`; two failures take it out of
+the queue until a person looks. Three provider errors in a row stop the run. A model call that comes back
+without a price stops the stage after logging it.
+
+**Why.** The failure counter is ours: §5.6 says the event "stays `rules_done`", which without a bound would
+re-bill every tick. Excerpt-source events send the stored excerpt, not the body (F094). The stage is skipped with
+a reason, not an error, when `LLM_MODEL` is empty — which is the state of every checkout until the owner
+chooses a model — so `pipeline tick` stays green. No real model has been called by anything in this phase.
+
+### 2026-11-29 IST — D-118 · impl · The merge follows the §5.6 table; these are the readings that were ours
+
+**What.** `extract/llm/merge.py` is pure. Readings beyond the table: (a) "rules title-cue (0.80) / body-cue (0.60)"
+is decided by the rules' own confidence, and the 0.30 default loses to an LLM at ≥ 0.50 (F049); (b) the
+0.25–0.55 band is per vertical (F058): the LLM decides only the verticals whose rules score is in the band, and
+only then does its `relevance_score` replace the rules'; (c) an LLM date wins only if it is valid (inside the
+§5.2 window, or `not_applicable`/`unknown`/`phased`); (d) the review reasons the rules raised are cleared when the
+merged result resolves them, and the model's own `needs_review` is appended as `llm:<reason>`; (e)
+`mentions_companies` and `unrecognized_refs` live in `extraction_meta.llm`, because no column holds them.
+`reference_number`/`reference_aliases` are never in the merge output (§13.4-4).
+
+**Why.** Each is a place the table is silent. All are covered by `tests/unit/test_llm_merge.py`, including the
+F058 worked case where the LLM cannot remove a vertical the rules scored at 0.9.
+
+### 2026-11-29 IST — D-119 · impl · Budget: IST windows, caps-only prices, stop-and-alert
+
+**What.** `extract/llm/budget.py`: the estimate is `(len(system)+len(user))/4` input tokens plus
+`LLM_MAX_OUTPUT_TOKENS`, priced through `caps.estimate_usd`; `spent + estimate > cap` raises `BudgetExhausted`
+for the IST day or month; an unpriced model raises `NoPricing`. The runner turns either into one `budget` alert
+(`db/repo/alerts.py`, fingerprint `budget:-:<IST date>`) and exits with the events still `rules_done`.
+`llm_calls.cost_usd` is NOT NULL, so an unknown cost is stored as 0 with `cost_source='none'`.
+
+**Why.** §5.6. The estimate includes the whole vocabulary in the system prompt (about 1.5k tokens), so it is
+larger than the document alone; it is deliberately an upper bound, which matters at a $0.50 daily cap. Two runs
+on the same IST day raise one alert; 23:45 IST and 00:30 IST (the same UTC day) raise two (tested).
+
+### 2026-11-29 IST — D-120 · impl · Evaluation: three stages, unmatched is not a failure, empty is not 100 %
+
+**What.** `eval/gold.py` (JSONL, label export/import), `eval/metrics.py` (§11.2 table, per-issuer and overall,
+applies-to expanded through the parent graph with exclusions applied plus micro P/R/F1, a failure list with the
+`extraction_meta` source) and `regthreads eval run --stage rules|llm|final`. `rules` re-runs the rules on the
+stored text; `llm` calls the model on gold items only and merges over a fresh rules result, writing nothing back;
+`final` reads the event. A gold item whose hash is not in the database is *unmatched* and not scored. An empty
+or missing gold file prints "The gold set is empty … nothing to evaluate" and exits 1; so does a set where
+nothing matched. `scripts/label_gold.py export|import` is the §11.1 workflow.
+
+**Why.** The brief: no real labels exist, so `tests/gold/gold_v1.jsonl` is an empty file with a README saying a
+person must label it, and the harness is tested with `tests/fixtures/gold/synthetic_gold.jsonl`, which says it is
+synthetic. A score over zero items is meaningless, and "100 %" would be a lie the owner might read as quality.
+
+### 2026-11-29 IST — D-121 · impl · The tick is parse → rules → llm → citations; three new switches
+
+**What.** `pipeline.tick` gains `extract_llm` between the rules and the citations (so the LLM's `references_out`
+are linked in the same tick), plus `settings`, `llm_caller` and `llm_limit` (default 50 events per tick) for tests.
+`StageReport` gained a `note`, so a stage can say *why* it did nothing ("LLM_MODEL is not set", "budget
+exhausted"). Switches added: `ocr`, `llm_extraction`, `relevance_gate`, with plain-English descriptions for the
+future Settings page.
+
+**Why.** The 50-event limit means a backlog of 82 fixture events takes two ticks; "a second tick makes no new
+calls" is true once the backlog is drained, and the idempotency test sets the limit above it rather than hiding
+that.
+
+### 2026-11-29 IST — D-122 · impl · SEBI's `pdf_url` is captured by the parse stage, from an unverified guess
+
+**What.** `parse/html.find_pdf_link` takes the first `<a href=*.pdf>`, `<iframe|embed src>` or `<object data>` on a
+landing page, including a viewer URL with `?file=<pdf>`; the parse runner stores it in `events.pdf_url` (when the
+adapter did not set one) for sources with `config.capture_pdf_link: true`, which only `sebi_rss` has.
+
+**Why.** An adapter may not read a document (§13.4-2), and the landing page is only downloaded by the driver, so
+the parse stage is the first place its HTML exists. **V6 is still open:** no real SEBI landing page has been
+seen, so whether the PDF is an `<a>`, an `<iframe>` or a `?file=` viewer is unknown; the function accepts all
+three, and the tests use synthetic pages.

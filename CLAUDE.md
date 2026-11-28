@@ -55,6 +55,7 @@ uv run regthreads pipeline tick               # parse → rules → citations (l
 uv run regthreads link resolve-pending        # retry unresolved citations (§6.2)
 uv run regthreads features list|enable|disable <key>   # per-stage on/off switches (features.py)
 uv run regthreads extract llm --limit 5 --dry-run   # show prompt + estimated cost, no call
+uv run regthreads eval run --stage final      # gold-set accuracy; says so plainly if the gold set is empty
 uv run regthreads threads rebuild             # recompute threads from strong edges
 uv run regthreads digest --dry-run            # print today's digest Markdown
 uv run regthreads eval run                    # gold-set accuracy (§11.2)
@@ -85,46 +86,35 @@ data/              raw documents (gitignored)
 
 ## Current phase
 
-**Phase 1 — RBI + SEBI ingestion, parsing, rules** (§12). Built and tested **offline only**: the Phase 1
-Definition of Done is *not* met, because its measurements need a live run and nothing was fetched.
+**Phase 2 — NPCI, OCR, relevance, LLM extraction** (§12). Built and tested **offline only**: no site was fetched,
+no model was called, Tesseract is not installed here. Phase 1's live Definition of Done is also still unmet.
 
-Built, with tests (`decision.md` D-090 … D-112):
+Built, with tests (`decision.md` D-090 … D-122):
 
-- `fetch/{base,driver,rss,storage,service}.py` and adapters for `rbi_notifications`, `rbi_press_releases`,
-  `rbi_circular_index`, `rbi_drafts`, `sebi_rss`; breaker state persisted in `sources.config` (D-095)
-- `parse/{html,pdf,language,ocr,runner}.py`; retention enforced in the runner and proved by a test (§13.4-5);
-  OCR is an interface with a no-op default (Phase 2)
-- `extract/rules/{refs,dates,applies_to,change_type,relevance,runner}.py`; per-field provenance in
-  `extraction_meta`; `dedup_key` re-keyed to the reference form and merged on conflict (D-097)
-- `link/citations.py` + `config/linking.yaml`: `cites` edges, typed edges, `pending_references`, `link resolve-pending`
-- `/api/v1/events`, `/events/{id}`, `/events/{id}/text`, `/search` (full-text only) with cursor pagination
-- `pipeline.py` (`tick`), `scheduler.py` (RBI/SEBI jobs + tick), CLI `fetch|parse|extract rules|pipeline tick|link resolve-pending`
-- `features.py` — the owner's feature switches, state in `pipeline_state['features']`; every stage checks its own
-- an integration test runs the saved listings through fetch (MockTransport) → parse → rules → citations twice
-  and asserts the second run creates no rows in `events`, `raw_documents`, `event_links`, `reference_aliases`
-  or `pending_references`
+- Phase 1 (RBI + SEBI fetch, parse, rules, citations, `/api/v1`, scheduler, feature switches): see D-090 … D-112
+- `fetch/adapters/npci.py` for all seven NPCI keys, on **synthetic** listings only; every NPCI source stays
+  `enabled: false` (V7 = FAIL); a 401/403 on a document is `restricted`, never a breaker failure
+- `parse/ocr.py`: injectable engine, 300 dpi, 30-page cap, `native|ocr|mixed`, a missing Tesseract is a note in
+  `parse_error` and native text is kept
+- relevance wired: SEBI gate, editorial gate, the 0.25–0.55 band, `needs_llm`, `is_digest_eligible`, `relevance_gate` switch
+- `extract/llm/{schemas,prompts,budget,merge,runner}.py`: the §5.6 policy table, budget (IST day/month, one
+  `budget` alert per day via `db/repo/alerts.py`), repair retry, every call in `llm_calls`; `extract llm --dry-run`
+- `eval/{gold,metrics}.py`, `scripts/label_gold.py`, `regthreads eval run --stage rules|llm|final`
+- `pipeline.tick` = parse → rules → llm → citations; switches `ocr`, `llm_extraction`, `relevance_gate`
+- SEBI `pdf_url` captured from the landing page (selector unverified)
 
-**Not done / still unverified (do not start Phase 2 until these are resolved):**
+**Not done / still unverified:**
 
-- Nothing was fetched live. The DoD's "last 30 days of RBI + SEBI ingested", "`reference_number` for ≥ 95 %
-  of circulars" and "`applies_to` for ≥ 90 %" are measured only on the saved fixtures (20/20 and 20/22 there).
-- **V5** (RBI landing page → PDF selectors) and **V6** (SEBI landing-page body selector, PDF link) are still
-  open; the tests serve synthetic landing pages. `pdf_url` is not captured for SEBI.
-- The circular index has no pagination (ASP.NET postback); only page 1 is read until Phase 5's backfill.
-- `alerts` rows (circuit open, parse failure) wait for Phase 5's `health/alerts.py`; the events are logged.
-- `/api/v1/threads`, `/digests`, `/sources`, `/stats`, the write endpoints and vector search are later phases.
+- **No real model has been called.** `LLM_MODEL` is empty, so the stage skips itself; the prompt, schema and
+  merge are exercised only with a mocked caller. `llm probe` (V12/V16) is still owner-gated.
+- **`tests/gold/gold_v1.jsonl` is empty on purpose** — a person must label it (`tests/gold/README.md`);
+  `eval run` says so and exits 1. The harness is tested on a synthetic file.
+- OCR has never run for real; NPCI has never been seen (V7); V5/V6 (RBI/SEBI landing pages) are open.
+- Light extraction (§5.8) and thread summaries (§5.7) have schemas and prompts but no caller (Phases 3-4).
+- Phase 1 leftovers: index pagination, `alerts` for circuit-open/parse failure, other `/api/v1` endpoints.
 
-Phase 0 results that still hold: `/health` 200; `db upgrade` → 21 tables / 15 enums / 59 indexes and
-`downgrade base` → `upgrade head` round-trips; `sources sync` → 21 sources (16 enabled), 19 companies, 51 entity
-types, idempotent; `PoliteClient` + `sources probe` + `extract/llm/{client,caps}.py` + `llm probe` built; UI pages
-(`/`, `/events/{id}`, `/threads/{id}`, `/sources`) built against `scripts/dev_seed.py` data (read `DESIGN.md`
-before adding a page); Appendix A V13/V14 PASS, V12 partial, V8 researched (`docs/source-notes.md`).
+Blocked on the owner: `CONTACT_EMAIL`; Vertex/AI-Studio credentials and `LLM_MODEL` (V12/V16); the BSE ruling (V8);
+a person to label the gold set.
 
-Blocked on the owner (unchanged from Phase 0):
-
-- `CONTACT_EMAIL` — `sources probe --all` and every live fetch refuse to run without a real address (NFR-4)
-- Vertex AI / model credentials — gates `llm probe`, V12's model half and V16, and so Phase 2's LLM stage
-- the BSE Terms-of-Use ruling (A-4 / V8); `bse_announcements` ships `enabled: false`, and `fetch` refuses it by name
-
-First live steps, in order: `sources sync` → `sources probe rbi_notifications` (resolves V5 from a landing
-page) → `fetch rbi_notifications` → `pipeline tick` → open `/`.
+First live steps, in order: `sources sync` → `sources probe rbi_notifications` → `fetch rbi_notifications` →
+`pipeline tick` → `llm probe` → set `LLM_MODEL` → `extract llm --limit 5 --dry-run` → `extract llm --limit 5`.

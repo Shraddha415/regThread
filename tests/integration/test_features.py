@@ -27,7 +27,7 @@ pytestmark = pytest.mark.integration
 
 def test_the_registry_describes_every_switch_in_plain_english() -> None:
     keys = [f.key for f in features.REGISTRY]
-    assert keys == ["fetch", "parse", "extract_rules", "link_citations"]
+    assert keys == ["fetch", "parse", "extract_rules", "link_citations", "ocr", "llm_extraction", "relevance_gate"]
     for feature in features.REGISTRY:
         assert feature.label and feature.description and not feature.description.endswith("..")
         assert feature.default is True  # a fresh install does everything
@@ -55,6 +55,9 @@ def test_a_switch_persists_in_one_pipeline_state_row_and_merges(clean_db: Engine
             ("parse", True),
             ("extract_rules", True),
             ("link_citations", True),
+            ("ocr", True),
+            ("llm_extraction", True),
+            ("relevance_gate", True),
         ]
         rows = s.execute(select(func.count()).select_from(PipelineState).where(PipelineState.key == "features")).scalar_one()
         assert rows == 1
@@ -71,6 +74,7 @@ def test_a_stage_that_is_off_skips_cleanly_and_the_tick_says_so(
     assert report.lines() == [
         "parse: skipped (switched off)",
         "extract_rules: skipped (switched off)",
+        "extract_llm: skipped (LLM_MODEL is not set)",  # no model configured in the test environment
         "link_citations: skipped (switched off)",
     ]
     with factory() as s:

@@ -323,6 +323,67 @@ def extract_rules(limit: int = typer.Option(200, help="Most events to process in
     typer.echo(report.summary())
 
 
+@extract_app.command("llm")
+def extract_llm(
+    limit: int = typer.Option(20, help="Most events to process (or to show with --dry-run)."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Print the prompt and the estimated cost; call nothing."),
+) -> None:
+    """The language-model extraction stage (§5.6). Budgeted: stops cleanly when a cap would be crossed."""
+    from regthreads.db.engine import session
+    from regthreads.extract.llm import runner
+
+    settings = get_settings()
+    try:
+        settings.require_llm_model()
+    except Exception as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    with session() as s:
+        if dry_run:
+            planned = runner.plan(s, settings, limit)
+            if not planned:
+                typer.echo("nothing to extract: no rules_done event is waiting for the model.")
+                return
+            typer.echo(f"model: {settings.llm_model}   events: {len(planned)}\n")
+            typer.echo("=== SYSTEM PROMPT (shared by every call) ===\n" + planned[0].system)
+            for p in planned:
+                est = f"${p.estimate_usd:.4f}" if p.estimate_usd is not None else "unknown (no price)"
+                typer.echo(f"\n=== {p.event.id}  {p.event.issuer}  {p.event.title[:80]}  est. {est} ===\n{p.user}")
+            total = runner.estimated_usd(planned)
+            typer.echo(f"\nestimated total: {f'${total:.4f}' if total is not None else 'unknown'}   (no call was made)")
+            return
+        report = runner.run(s, settings=settings, limit=limit)
+    typer.echo(report.summary())
+
+
+eval_app = typer.Typer(help="Gold-set evaluation (§11).", no_args_is_help=True)
+app.add_typer(eval_app, name="eval")
+
+
+@eval_app.command("run")
+def eval_run(
+    stage: str = typer.Option("final", help="rules | llm | final"),
+    gold_path: Path = typer.Option(Path("tests/gold/gold_v1.jsonl"), "--gold", help="The gold JSONL file."),
+) -> None:
+    """Score extraction against the gold set (§11.2). An empty gold set is reported as such, never as 100 %."""
+    from regthreads.db.engine import session
+    from regthreads.eval import gold, metrics
+    from regthreads.extract.llm.client import call_llm
+
+    if stage not in metrics.STAGES:
+        raise typer.BadParameter(f"stage must be one of {', '.join(metrics.STAGES)}")
+    try:
+        items = gold.load(gold_path)
+    except gold.GoldError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    with session() as s:
+        report = metrics.evaluate(s, items, stage, settings=get_settings(), caller=call_llm)
+    typer.echo(report.render())
+    if report.empty or not report.matched:
+        raise typer.Exit(code=1)
+
+
 @pipeline_app.command("tick")
 def pipeline_tick() -> None:
     """parse → rules → citations, once (§2.2). Reports which stages ran."""
