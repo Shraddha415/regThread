@@ -142,7 +142,9 @@ def test_fixtures_to_citations_and_a_second_run_creates_nothing(
 
     report = pipeline.tick(data_dir=data_dir, session_factory=factory)
     assert report.ok, report.errors
-    assert report.ran == ["parse", "extract_rules", "link_citations"]
+    assert report.ran == [
+        "parse", "extract_rules", "link_citations", "announcement_pairing", "similarity_links", "thread",
+    ]  # no model and no embedder configured: the llm, embed and summary stages skip  # fmt: skip
 
     with Session(bind=bind) as s:
         events = list(s.execute(select(Event)).scalars())

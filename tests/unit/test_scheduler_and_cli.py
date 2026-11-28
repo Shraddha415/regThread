@@ -102,6 +102,14 @@ def test_a_failing_job_is_logged_not_raised(monkeypatch: pytest.MonkeyPatch) -> 
         ["features", "list", "--help"],
         ["features", "enable", "--help"],
         ["features", "disable", "--help"],
+        ["embed", "--help"],
+        ["link", "run", "--help"],
+        ["threads", "run", "--help"],
+        ["threads", "rebuild", "--help"],
+        ["threads", "split", "--help"],
+        ["threads", "backtest", "--help"],
+        ["extract", "llm", "--help"],
+        ["eval", "run", "--help"],
     ],
 )
 def test_every_phase_1_command_exists(args: list[str]) -> None:

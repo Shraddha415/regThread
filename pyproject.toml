@@ -71,6 +71,7 @@ select = ["E", "F", "I", "UP", "B", "C4", "SIM", "RUF"]
 ignore = [
   "B008",    # FastAPI/Typer idiom: callable defaults (Depends(), typer.Option())
   "RUF012",  # ClassVar annotations not required on Pydantic/SQLAlchemy class attrs
+  "SIM905",  # a split() word list is the readable form for stop words
 ]
 
 [tool.ruff.lint.per-file-ignores]

@@ -56,7 +56,9 @@ uv run regthreads link resolve-pending        # retry unresolved citations (§6.
 uv run regthreads features list|enable|disable <key>   # per-stage on/off switches (features.py)
 uv run regthreads extract llm --limit 5 --dry-run   # show prompt + estimated cost, no call
 uv run regthreads eval run --stage final      # gold-set accuracy; says so plainly if the gold set is empty
-uv run regthreads threads rebuild             # recompute threads from strong edges
+uv run regthreads embed [--download]          # event_embeddings (never downloads the model without the flag)
+uv run regthreads link run                    # announcement pairing + similarity edges
+uv run regthreads threads run|rebuild|split|backtest   # §6.6 threads
 uv run regthreads digest --dry-run            # print today's digest Markdown
 uv run regthreads eval run                    # gold-set accuracy (§11.2)
 uv run regthreads serve                       # API + UI on :8000
@@ -86,35 +88,40 @@ data/              raw documents (gitignored)
 
 ## Current phase
 
-**Phase 2 — NPCI, OCR, relevance, LLM extraction** (§12). Built and tested **offline only**: no site was fetched,
-no model was called, Tesseract is not installed here. Phase 1's live Definition of Done is also still unmet.
+**Phase 3 — Linking and threads** (§12). Built and tested **offline only**: no site was fetched, no model was
+called (neither the LLM nor the embedding model), Tesseract is not installed. The Phase 1 live DoD is still unmet.
 
-Built, with tests (`decision.md` D-090 … D-122):
+Built, with tests (`decision.md` D-090 … D-137):
 
-- Phase 1 (RBI + SEBI fetch, parse, rules, citations, `/api/v1`, scheduler, feature switches): see D-090 … D-112
-- `fetch/adapters/npci.py` for all seven NPCI keys, on **synthetic** listings only; every NPCI source stays
-  `enabled: false` (V7 = FAIL); a 401/403 on a document is `restricted`, never a breaker failure
-- `parse/ocr.py`: injectable engine, 300 dpi, 30-page cap, `native|ocr|mixed`, a missing Tesseract is a note in
-  `parse_error` and native text is kept
-- relevance wired: SEBI gate, editorial gate, the 0.25–0.55 band, `needs_llm`, `is_digest_eligible`, `relevance_gate` switch
-- `extract/llm/{schemas,prompts,budget,merge,runner}.py`: the §5.6 policy table, budget (IST day/month, one
-  `budget` alert per day via `db/repo/alerts.py`), repair retry, every call in `llm_calls`; `extract llm --dry-run`
-- `eval/{gold,metrics}.py`, `scripts/label_gold.py`, `regthreads eval run --stage rules|llm|final`
-- `pipeline.tick` = parse → rules → llm → citations; switches `ocr`, `llm_extraction`, `relevance_gate`
-- SEBI `pdf_url` captured from the landing page (selector unverified)
+- Phases 1-2: RBI/SEBI/NPCI fetch (NPCI synthetic + disabled), parse + OCR seam, rules, citations, LLM extraction
+  with budget, evaluation harness, `/api/v1/events` + `/search` (D-090 … D-122)
+- `embed/{model,runner}.py`: injectable embedder, never downloads implicitly (`embed --download`), V13 query prefix
+  and truncation; a missing model skips the stage and the tick goes on
+- hybrid search (RRF k=60, depth 50, cosine floor 0.5) behind `/api/v1/search` and the UI search, keyword-only
+  fallback when there are no embeddings
+- `link/{pairing,similarity,threads}.py` and the rest of §6.1 that needs no company data; every number in
+  `config/linking.yaml`, validated at load; leaf attachment is per link type (community 0.35, F088)
+- `link/threads.py`: assign, recompute, rebuild (union-find, reconciles thread ids), merge with the 60-member
+  guardrail (`merge_refused` alert), split (suppresses the crossing edges); root = earliest addressed fact member;
+  a withdrawal clears the current date
+- migration `0002` + `docs/adr/0001-…`: the one departure from the §3 DDL (`alert_kind` gains `merge_refused`)
+- `extract/llm/thread_summary.py` (stale only, once a day, budgeted); `/api/v1/threads`, `/threads/{id}`,
+  `POST/DELETE /links`, `POST /threads/{id}/split` with `X-API-Key` (refused when no key is configured)
+- `pipeline.tick` = parse → rules → llm → embed → citations → pairing → similarity → thread → summaries; switches
+  `embeddings`, `similarity_links`, `announcement_pairing`, `threading`, `thread_summaries`; CLI `embed`,
+  `link run`, `threads run|rebuild|split|backtest`
 
 **Not done / still unverified:**
 
-- **No real model has been called.** `LLM_MODEL` is empty, so the stage skips itself; the prompt, schema and
-  merge are exercised only with a mocked caller. `llm probe` (V12/V16) is still owner-gated.
-- **`tests/gold/gold_v1.jsonl` is empty on purpose** — a person must label it (`tests/gold/README.md`);
-  `eval run` says so and exits 1. The harness is tested on a synthetic file.
-- OCR has never run for real; NPCI has never been seen (V7); V5/V6 (RBI/SEBI landing pages) are open.
-- Light extraction (§5.8) and thread summaries (§5.7) have schemas and prompts but no caller (Phases 3-4).
-- Phase 1 leftovers: index pagination, `alerts` for circuit-open/parse failure, other `/api/v1` endpoints.
+- **Neither the embedding model nor any LLM has run.** Every test uses fakes; the 0.5 vector floor, the
+  similarity thresholds and the thread guardrails are untuned and need real data and the backtest.
+- `implements` from an LLM field, embedding `reports_on`'s "shares a mention" clause and `company_response` need
+  Phase 4 data; `thread_reviews` (§11.4) is not built; `events.supersedes_event_id` is never written (F083).
+- SYSTEM_DESIGN §3.1 still omits `merge_refused`; the ADR is the record.
+- Phase 1/2 leftovers: live DoD, index pagination, V5/V6/V7, `alerts` for circuit-open/parse failure.
 
-Blocked on the owner: `CONTACT_EMAIL`; Vertex/AI-Studio credentials and `LLM_MODEL` (V12/V16); the BSE ruling (V8);
-a person to label the gold set.
+Blocked on the owner: `CONTACT_EMAIL`; model credentials and `LLM_MODEL` (V12/V16); the BSE ruling (V8);
+someone to label the gold set; a one-time `regthreads embed --download` with network access.
 
-First live steps, in order: `sources sync` → `sources probe rbi_notifications` → `fetch rbi_notifications` →
-`pipeline tick` → `llm probe` → set `LLM_MODEL` → `extract llm --limit 5 --dry-run` → `extract llm --limit 5`.
+First live steps, in order: `db upgrade` (applies 0002) → `sources sync` → `sources probe rbi_notifications` →
+`fetch rbi_notifications` → `embed --download` → `pipeline tick` → `threads backtest`.

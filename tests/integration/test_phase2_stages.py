@@ -356,7 +356,7 @@ def test_the_full_tick_through_the_llm_stage_is_idempotent(
 
     first = pipeline.tick(data_dir=tmp_path, session_factory=factory, settings=cfg, llm_caller=fake, llm_limit=500)
     assert first.ok, first.errors
-    assert first.ran == ["parse", "extract_rules", "extract_llm", "link_citations"]
+    assert first.ran[:4] == ["parse", "extract_rules", "extract_llm", "link_citations"]  # then pairing, similarity, thread
     assert len(fake.calls) > 0
 
     with Session(bind=synced_db) as s:

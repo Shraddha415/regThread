@@ -1634,3 +1634,180 @@ adapter did not set one) for sources with `config.capture_pdf_link: true`, which
 the parse stage is the first place its HTML exists. **V6 is still open:** no real SEBI landing page has been
 seen, so whether the PDF is an `<a>`, an `<iframe>` or a `?file=` viewer is unknown; the function accepts all
 three, and the tests use synthetic pages.
+
+---
+
+## Phase 3 — Linking and threads (2026-11-29, offline)
+
+### 2026-11-29 IST — D-123 · spec · `merge_refused` is added to `alert_kind` by migration 0002, with an ADR
+
+**What.** `alembic/versions/0002_alert_kind_merge_refused.py` runs `ALTER TYPE alert_kind ADD VALUE 'merge_refused'`
+(its downgrade rebuilds the type). `AlertKind.MERGE_REFUSED` mirrors it in `db/models.py`. `0001_initial.py` is
+untouched. `tests/integration/test_schema_matches_spec.py` now asserts "§3 plus exactly this addition"
+(`DOCUMENTED_ENUM_ADDITIONS`), so any other enum drift still fails. `docs/adr/0001-alert-kind-merge-refused.md`
+records the departure. `tests/conftest.py::db_engine` now brings the test database to `head` before the first
+integration test, so a database that predates a migration does not fail for the wrong reason.
+
+**Why.** D-070 / F001: §6.6 raises the alert but §3.1's enum cannot hold it, and F078 notes a refused merge is
+otherwise recorded nowhere the backtest can read. **This is a schema change**: the database now has an enum
+label the design document does not list, and `docs/SYSTEM_DESIGN.md` §3.1 should be amended to match.
+
+### 2026-11-29 IST — D-124 · impl · The embedder is injectable, never downloads implicitly, and follows V13
+
+**What.** `embed/model.py`: an `Embedder` protocol (`embed_documents`, `embed_query`), `FastEmbedder`, and
+`load_embedder()`. `fastembed` is imported lazily; the model is constructed with `local_files_only=True`, and if it
+is not on disk the loader logs why and returns `None`. Only `regthreads embed --download` passes
+`allow_download=True`. The embed stage then skips with the note "embedding model not available" and the rest of
+the tick runs. Per V13 the input is capped (title + summary, or the first 1,500 characters; the model truncates at
+512 tokens anyway) and a *query* gets the bge retrieval instruction prefix while a *document* does not — applied
+by us in `embed_query`, not by a library helper. Every test uses `tests/embed_helpers.FakeEmbedder`; a unit test
+proves that importing the embed package does not import `fastembed`.
+
+**Why.** There is no network tonight and the model is ~130 MB. **The real model has never run here**: its quality,
+the cache path (`FASTEMBED_CACHE_PATH`) and the `local_files_only` behaviour against a real cache are unverified.
+
+### 2026-11-29 IST — D-125 · impl · Hybrid search: RRF as F073 specifies it, a cosine floor, keyword fallback
+
+**What.** `events.hybrid_search`: the full-text list (`ts_rank_cd`) and the vector list are 50 candidates each,
+filters apply to both before ranking, ranks start at 1, a missing rank contributes nothing, and
+`score = Σ 1/(60 + rank)`. Ties break on newest `published_at`, then highest id. `matched` is `fts`, `vector` or
+`both`. **A vector candidate must have cosine ≥ 0.5**: nearest-neighbour search always returns something, and
+without a floor an unrelated query would return fifty irrelevant events. `/api/v1/search` uses it; with no
+embeddings, or no model, it is the keyword-only ranking it was in Phase 1 (`matched: "fts"`, `1/(60+rank)`). The UI
+search (`api/pages.py`) adds the vector half's top 20 to its keyword matches through a new `EventFilter.q_ids`; its
+layout and date ordering are unchanged, and with no embeddings it behaves exactly as before.
+
+**Why.** §7 and F073. The 0.5 floor is ours and is not tuned: it needs the real model and the gold set. `/events?q=`
+stays a plain full-text filter (F037).
+
+### 2026-11-29 IST — D-126 · impl · Every linking number is in `config/linking.yaml`, validated; leaf attachment is per link type
+
+**What.** `config/linking.yaml` gained `edges`, `pairing`, `similarity` and `threads` blocks; `config_loader.LinkingFile`
+validates ranges, rejects unknown keys and requires `leaf_attach_min_confidence.default`. **F088:**
+`threads.leaf_attach_min_confidence` is `{default: 0.45, discusses: 0.35, reports_on: 0.45}`, so community posts
+(`discusses`, created at 0.35) can attach while editorial items still need 0.45; the second-thread threshold is
+0.6 (`second_thread_min_confidence`).
+
+**Why.** §6.1 says thresholds live in the file; §6.6 hardcoded 0.45 and §6.1 creates `discusses` at 0.35, so the two
+together could never attach a community post. Per-type thresholds is the smallest change that keeps both numbers.
+
+### 2026-11-29 IST — D-127 · impl · Thread root, survivor and roles are recomputed properties (F080, F082)
+
+**What.** A thread's root is its earliest-published **addressed** fact member (circular, master direction/circular,
+notification, draft), else the earliest fact member; ties on `published_at` break on the event id, everywhere.
+`recompute(thread)` re-derives the root, the title (= the root's), every fact member's role and its attaching edge,
+`member_count`, `issuers`, `verticals`, `first/last_event_at` and the status, on every membership change, and
+writes only what differs. Exactly one member has role `root` and it is `threads.root_event_id` (asserted in the
+integration tests). The merge survivor is the thread whose *root* sorts first.
+
+**Why.** §6.6 as written makes the root whoever arrived first and the survivor "oldest by created_at", which depend
+on ingestion order; F080/F082 and §6.7 both need order-independent answers, and a rebuild has to reproduce them.
+A press release published before the circular it announces therefore does not root the thread (tested).
+
+### 2026-11-29 IST — D-128 · impl · `current_effective_date` is an ordered fold; a withdrawal clears it
+
+**What.** Over fact members ordered by `(published_at, id)`: a `withdrawal` clears `current_effective_date` and its
+source id; a root/amendment/extension whose `effective_date_kind` is not `unknown`/`not_applicable` and which has a
+date sets them; everything else is ignored (F071). So an extension overrides the root, a later amendment overrides
+the extension, a withdrawal removes the date, and a later extension may set it again. The root's own
+`effective_date` is never rewritten. `settled` = quiet for 90 days **and** (no date **or** date older than 90
+days); the "no date" half is F071's fix for a thread that could never settle. `effective_date_history` in the API is
+this fold's list of dates set (derived, not stored: F074/F079).
+
+**Why.** The task's withdrawal rule: "a thread whose requirement was withdrawn must not keep advertising a dead
+deadline" — the smallest correct rule is that the withdrawing document ends the date. A clarification or a
+related document does not touch it, since it imposes nothing.
+
+### 2026-11-29 IST — D-129 · impl · Merges: the cap is checked first, and a refusal is an alert, not a silent skip
+
+**What.** `assign` for a fact event collects the threads of its strong-edge neighbours (and its own); more than one
+means a merge: if `Σ member_count (+1)` exceeds `max_members` (60, config) the merge is **refused** — the event
+stays in its own thread, or joins its highest-confidence neighbour's — and a `merge_refused` alert is raised, one
+per day per set of threads (`alerts.raise_once(key=…)`); otherwise members move into the survivor with
+`ON CONFLICT … keep the higher confidence` (F081), a `thread_merges` row records `via_link_id` and
+`moved_event_ids` (F085), and the absorbed thread is deleted. Tests drive the refusal with a cap of 3 (the shipped
+cap is asserted to be 60) rather than building 61 events.
+
+**Why.** §6.6, with the audit detail F085 asks for so a split can be reasoned about from the log.
+
+### 2026-11-29 IST — D-130 · impl · `rebuild` reconciles instead of recreating; `split` records the decision
+
+**What.** `threads rebuild` finds components by union-find over strong edges in `(src published_at, src id, dst id,
+link id)` order with the 60-member cap, picks each component's root by the F082 rule, and **reconciles** with the
+existing threads in two passes: a component first keeps an existing thread that still has its root; otherwise it
+takes an unclaimed existing thread it shares members with (most members first), else a new one. Thread ids,
+summaries and permalinks survive; a second rebuild produces an identical `(thread, event, role, confidence)` and
+`updated_at` snapshot (tested), and rebuilding from an empty `threads` table reproduces the incremental grouping.
+`split` moves events into a new thread rooted on the earliest fact event among them and marks the edges that
+crossed the split `evidence.suppressed = true`; `strong_edges` ignores suppressed edges, so neither the next tick
+nor a rebuild re-merges it (F085). Deleting a link through the API rebuilds the affected threads.
+
+**Why.** F084/F085/F077. Without suppression a split is undone by the very next tick, which makes `split` useless.
+The second pass had to avoid reusing a thread another component already claimed — found when a test removed the
+only link in a two-event thread and both events stayed together.
+
+### 2026-11-29 IST — D-131 · impl · Leaves attach by full replace, at most two threads, never merge
+
+**What.** A non-fact event reads its outgoing edges to threaded fact events, keeps those at or above the per-type
+threshold, ranks threads by `(confidence desc, root published asc, thread id)`, attaches to the top one always and
+the second only at ≥ 0.6, replacing all its memberships in one step (F081), with `events.thread_id` = the top one.
+Role is `community` or `editorial`. A leaf with no qualifying edge has no thread. A leaf never roots a thread and
+never joins two threads together (tested with a 0.9 edge to each).
+
+### 2026-11-29 IST — D-132 · impl · The rest of the §6.1 edge catalogue, minus what needs company data or an LLM field
+
+**What.** Created from resolved citations (`link/citations.py`): `supersedes` (0.90) when the document says "in
+supersession of <ref>" (the rules stage now records `extraction_meta.supersedes`) or is a master direction/circular
+(every reference it cites is its rescission list), to a document of the same issuer; `implements` (0.80, plus the
+`cites`) when an NPCI document cites an RBI one; `reports_on` (0.65) instead of `cites` for a non-fact item. From
+embeddings: `similar`, `reports_on` (0.45), `discusses` (0.35). From the same issuer within three days: `announces`
+(0.85). **Not built:** `implements` from an LLM `mentions_issuers` (F057: the field is not in the §5.6 schema),
+the "shares an issuer or company mention" clause of an embedding `reports_on` (needs Phase 4's company data), and
+`company_response` (Phase 4). `events.supersedes_event_id` is still never written (F083): the `supersedes` edge is
+the record.
+
+**Why.** Each omission depends on data or a schema field that does not exist yet; none is silently approximated.
+
+### 2026-11-29 IST — D-133 · impl · Pairing and similarity are watermarked and deterministic
+
+**What.** `link/pairing.py` (press release ↔ same-issuer circular/master direction/notification/draft within ±3
+days; score 1.0 if its reference is cited, else title Jaccard after stop words and issuer names; best ≥ 0.5; ties by
+nearest in time then id) and `link/similarity.py` (20 neighbours within ±30 days; `similar` confidence linear on
+cosine [0.80, 0.95] → [0.40, 0.60], stored older → newer; a pair already joined by *any* edge is skipped). Their
+watermarks are fields of `pipeline_state['link.watermark']` (`pairing`, `similarity`); the thread stage's is
+`pipeline_state['thread.watermark']`. A `similar` edge can never exceed 0.60, and `similar` is a weak type, so it
+never merges a thread even if a person types a 0.99 one (tested).
+
+### 2026-11-29 IST — D-134 · impl · Thread summaries: stale only, once a day, budgeted, light model
+
+**What.** `extract/llm/thread_summary.py`: threads with `summary_stale`, no `ok` or `schema_invalid`
+`thread_summary` call since 00:00 IST, multi-issuer threads first, through `Budget.check` and the light model
+(`settings.light_model`), logged in `llm_calls` with `thread_id`. Only `summary` is written (version + 1, stale
+cleared); `title` stays the root's. A failed (invalid) attempt counts as today's attempt so a bad model cannot be
+re-billed every tick.
+
+### 2026-11-29 IST — D-135 · impl · Thread and link endpoints; writes are refused without a key
+
+**What.** `GET /api/v1/threads` (cursor on `(last_event_at, id)`, filters), `GET /api/v1/threads/{id}` (members with
+role, confidence, `attached_via`, `sets_current_date`, and the derived `effective_date_history`),
+`POST /api/v1/links` (201; an existing identical edge returns 200; 400/404 per §7; both events are re-threaded),
+`DELETE /api/v1/links/{id}` (204; rebuilds the affected threads), `POST /api/v1/threads/{id}/split`. Writes depend on
+`require_write_key`: `hmac.compare_digest` against `settings.require_api_key()`; a missing or wrong key is 401
+`unauthorized`; with no key configured (or the shipped placeholder) it is 401 `api_key_not_configured` — refused, not
+open.
+
+### 2026-11-29 IST — D-136 · impl · The tick is parse → rules → llm → embed → citations → pairing → similarity → thread → summaries
+
+**What.** `pipeline.tick` runs those nine stages (`embedder` is injectable); each skips on its switch. New switches:
+`embeddings`, `similarity_links`, `announcement_pairing`, `threading`, `thread_summaries`. CLI: `embed [--download]`,
+`link run`, `threads run|rebuild|split|backtest`. `threads backtest` is a report over the database only: multi-issuer
+threads by month, unresolved citations, refused merges, threads over 20 members — the `thread_reviews`
+confirmation (§11.4) is not built and the report says so.
+
+### 2026-11-29 IST — D-137 · test · The UI thread page needed no change
+
+**What.** An integration test builds a thread through the real stages (fetch → parse → rules → citations → thread on
+the saved listings), gives it a root date and a later extension, and asserts `/threads/{id}` renders "Original
+document", "Sets the current date" and "Moved from". `api/pages.py` was changed only for the search; the thread
+page handled real data as it was. The tick is also asserted idempotent end to end: a second tick makes no new
+rows, no new model call and changes no thread.

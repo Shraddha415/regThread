@@ -384,6 +384,90 @@ def eval_run(
         raise typer.Exit(code=1)
 
 
+@app.command("embed")
+def embed_command(
+    limit: int = typer.Option(256, help="Most events to embed in this run."),
+    download: bool = typer.Option(False, "--download", help="Allow fastembed to download the model (~130 MB)."),
+) -> None:
+    """Write `event_embeddings` (§6.5). Never downloads the model unless --download is given."""
+    from regthreads.db.engine import session
+    from regthreads.embed import model, runner
+
+    embedder = model.load_embedder(allow_download=download)
+    with session() as s:
+        report = runner.run(s, embedder=embedder, limit=limit)
+    typer.echo(report.summary())
+
+
+@link_app.command("run")
+def link_run() -> None:
+    """Announcement pairing (§6.3) then similarity edges (§6.5)."""
+    from regthreads.db.engine import session
+    from regthreads.link import pairing, similarity
+
+    for stage in (pairing.run, similarity.run):
+        with session() as s:
+            typer.echo(stage(s).summary())
+
+
+threads_app = typer.Typer(help="Story threads (§6.6).", no_args_is_help=True)
+app.add_typer(threads_app, name="threads")
+
+
+@threads_app.command("run")
+def threads_run() -> None:
+    """Assign unthreaded and changed events to threads (the incremental stage)."""
+    from regthreads.db.engine import session
+    from regthreads.extract.llm import thread_summary  # noqa: F401
+    from regthreads.link import threads
+
+    with session() as s:
+        typer.echo(threads.run(s).summary())
+
+
+@threads_app.command("rebuild")
+def threads_rebuild() -> None:
+    """Recompute every thread from strong edges, keeping existing thread ids where possible (F084)."""
+    from regthreads.db.engine import session
+    from regthreads.link import threads
+
+    with session() as s:
+        typer.echo(threads.rebuild(s).summary())
+
+
+@threads_app.command("split")
+def threads_split(
+    thread_id: str = typer.Argument(..., help="The thread to split."),
+    event_ids: list[str] = typer.Argument(..., help="Event ids to move into a new thread."),
+) -> None:
+    """Move events into a new thread rooted on the earliest fact event among them; the crossing edges are suppressed."""
+    import uuid
+
+    from regthreads.db.engine import session
+    from regthreads.link import threads
+
+    try:
+        with session() as s:
+            new = threads.split(s, uuid.UUID(thread_id), [uuid.UUID(e) for e in event_ids])
+            typer.echo(f"new thread {new.id}: {new.title}")
+    except (ValueError, threads.SplitError) as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+
+
+@threads_app.command("backtest")
+def threads_backtest(since: str = typer.Option("2025-09-01", help="Root published on or after this IST date.")) -> None:
+    """Report on the database: multi-issuer threads by month, unresolved citations, refused merges (§11.4)."""
+    import datetime as _dt
+
+    from regthreads.db.engine import session
+    from regthreads.link import threads
+
+    day = _dt.date.fromisoformat(since)
+    with session() as s:
+        typer.echo(threads.backtest(s, day).render(day))
+
+
 @pipeline_app.command("tick")
 def pipeline_tick() -> None:
     """parse → rules → citations, once (§2.2). Reports which stages ran."""

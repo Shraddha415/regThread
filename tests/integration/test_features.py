@@ -27,7 +27,10 @@ pytestmark = pytest.mark.integration
 
 def test_the_registry_describes_every_switch_in_plain_english() -> None:
     keys = [f.key for f in features.REGISTRY]
-    assert keys == ["fetch", "parse", "extract_rules", "link_citations", "ocr", "llm_extraction", "relevance_gate"]
+    assert keys == [
+        "fetch", "parse", "extract_rules", "link_citations", "ocr", "llm_extraction", "relevance_gate",
+        "embeddings", "similarity_links", "announcement_pairing", "threading", "thread_summaries",
+    ]  # fmt: skip
     for feature in features.REGISTRY:
         assert feature.label and feature.description and not feature.description.endswith("..")
         assert feature.default is True  # a fresh install does everything
@@ -58,6 +61,11 @@ def test_a_switch_persists_in_one_pipeline_state_row_and_merges(clean_db: Engine
             ("ocr", True),
             ("llm_extraction", True),
             ("relevance_gate", True),
+            ("embeddings", True),
+            ("similarity_links", True),
+            ("announcement_pairing", True),
+            ("threading", True),
+            ("thread_summaries", True),
         ]
         rows = s.execute(select(func.count()).select_from(PipelineState).where(PipelineState.key == "features")).scalar_one()
         assert rows == 1
@@ -66,17 +74,14 @@ def test_a_switch_persists_in_one_pipeline_state_row_and_merges(clean_db: Engine
 def test_a_stage_that_is_off_skips_cleanly_and_the_tick_says_so(
     clean_db: Engine, factory: SessionFactory, tmp_path: Path
 ) -> None:
+    stages = ["parse", "extract_rules", "extract_llm", "embed", "link_citations", "announcement_pairing",
+              "similarity_links", "thread", "thread_summary"]  # fmt: skip
     with factory() as s:
-        for key in ("parse", "extract_rules", "link_citations"):
-            features.set_enabled(s, key, False)
+        for feature in features.REGISTRY:
+            features.set_enabled(s, feature.key, False)
     report = pipeline.tick(data_dir=tmp_path, session_factory=factory)
     assert report.ok and report.ran == []
-    assert report.lines() == [
-        "parse: skipped (switched off)",
-        "extract_rules: skipped (switched off)",
-        "extract_llm: skipped (LLM_MODEL is not set)",  # no model configured in the test environment
-        "link_citations: skipped (switched off)",
-    ]
+    assert report.lines() == [f"{name}: skipped (switched off)" for name in stages]
     with factory() as s:
         features.set_enabled(s, "extract_rules", True)
     assert pipeline.tick(data_dir=tmp_path, session_factory=factory).ran == ["extract_rules"]

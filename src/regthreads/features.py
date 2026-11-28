@@ -54,6 +54,31 @@ REGISTRY: tuple[Feature, ...] = (
         "Filter out irrelevant documents",
         "Skip documents that are clearly not about payments or lending. Off, every document counts as relevant.",
     ),
+    Feature(
+        "embeddings",
+        "Compute document fingerprints",
+        "Turn each document into a numeric fingerprint for meaning-based search and for finding similar items.",
+    ),
+    Feature(
+        "similarity_links",
+        "Suggest related documents",
+        "Link documents that read alike. These are suggestions only and never merge stories.",
+    ),
+    Feature(
+        "announcement_pairing",
+        "Pair press releases with circulars",
+        "Connect an RBI or SEBI press release to the circular it announces, from the same issuer within three days.",
+    ),
+    Feature(
+        "threading",
+        "Group documents into stories",
+        "Gather a circular and its amendments, extensions and follow-ups into one story with a current deadline.",
+    ),
+    Feature(
+        "thread_summaries",
+        "Summarise stories with the language model",
+        "Write a short summary of each story when it changes, at most once a day each. Costs money, within the caps.",
+    ),
 )
 _BY_KEY = {f.key: f for f in REGISTRY}
 
