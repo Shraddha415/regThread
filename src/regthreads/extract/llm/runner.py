@@ -35,6 +35,7 @@ from regthreads.db.models import (
     Event,
     ExtractionStatus,
     RawDocument,
+    RetentionPolicy,
     Source,
     SourceType,
     Vertical,
@@ -163,12 +164,12 @@ def plan(session: Session, settings: Settings, limit: int) -> list[PlannedCall]:
     for event, raw, source in repo.llm_candidates(session, settings.extraction_version, limit * OVERSAMPLE):
         if len(planned) >= limit:
             break
+        if is_light(source):
+            continue  # light items use the cheap pass of §5.8, shown by `extract llm` as it runs
         if event.extraction_status == ExtractionStatus.RULES_DONE and not _eligible(event, source, gate):
             continue
         user = user_block(event, source, _document_text(event, raw), settings.llm_max_input_chars)
-        estimate = caps.estimate_usd(
-            (len(system) + len(user)) // 4, settings.llm_max_output_tokens
-        )
+        estimate = caps.estimate_usd((len(system) + len(user)) // 4, settings.llm_max_output_tokens)
         planned.append(PlannedCall(event, system, user, estimate))
     return planned
 
@@ -299,6 +300,13 @@ def run(
         if counts["extracted"] + counts["invalid"] + counts["errors"] >= limit:
             break
         event_id = event.id
+        if is_light(source):
+            outcome = _light_candidate(session, event, source, settings, caller, report)
+            consecutive_errors = consecutive_errors + 1 if outcome == "error" else 0
+            if outcome == "budget" or consecutive_errors >= MAX_CONSECUTIVE_ERRORS:
+                report.note = report.note or "provider errors; stopped"
+                break
+            continue
         if event.extraction_status == ExtractionStatus.RULES_DONE and not _eligible(event, source, gate):
             repo.mark_skipped(session, event_id, "irrelevant")
             counts["skipped"] += 1
@@ -339,6 +347,61 @@ def run(
         )
         counts["extracted"] += 1
     return report
+
+
+def is_light(source: Source) -> bool:
+    """§5.8: editorial and community items, and a company newsroom's posts, get the light pass - anything whose
+    retention is not `full` (its body is not stored)."""
+    return (
+        source.source_type in (SourceType.EDITORIAL, SourceType.COMMUNITY) or source.retention != RetentionPolicy.FULL
+    )
+
+
+def _light_candidate(
+    session: Session, event: Event, source: Source, settings: Settings, caller: Caller, report: StageReport
+) -> str:
+    """One non-fact item: apply the answer stashed at fetch time (no call), or ask from the stored excerpt."""
+    from regthreads.extract.llm import light
+
+    layer = {SourceType.EDITORIAL: "news_layer", SourceType.COMMUNITY: "community_layer"}.get(
+        source.source_type, "company_layer"
+    )
+    if not features.is_enabled(session, layer):
+        return "skipped"
+    counts = report.counts
+    stored = (event.extraction_meta or {}).get("light")
+    result = None
+    if stored:
+        result = light.LightResult.model_validate(stored)
+    else:
+        ctx = light.make_context(settings, caller)
+        if ctx is None:
+            return "skipped"
+        try:
+            result = light.run_one(
+                session,
+                ctx,
+                event.id,
+                event.title,
+                str((event.extraction_meta or {}).get("fetch", {}).get("feed_summary", "")),
+                event.excerpt or event.title,
+            )
+        except BudgetError as exc:
+            alerts_repo.raise_once(session, AlertKind.BUDGET, str(exc))
+            report.note = "budget exhausted" if isinstance(exc, BudgetExhausted) else str(exc)
+            return "budget"
+        except LlmError as exc:
+            counts["errors"] += 1
+            log.warning("llm.light_error", event_id=str(event.id), error=str(exc)[:200])
+            return "error"
+        if result is None:
+            counts["invalid"] += 1
+            return "invalid"
+    light.apply_light(
+        session, event, result, model=settings.light_model or settings.llm_model, version=settings.extraction_version
+    )
+    counts["extracted"] += 1
+    return "done"
 
 
 def estimated_usd(planned: list[PlannedCall]) -> float | None:

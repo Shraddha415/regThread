@@ -204,6 +204,7 @@ def merge(
         values["doc_kind"] = llm.doc_kind
         meta["doc_kind"] = _field("llm", 0.8)
     llm_meta["mentions_companies"] = llm.mentions_companies
+    llm_meta["mentions_issuers"] = list(llm.mentions_issuers)  # F057: feeds the embedding `implements` edge
 
     # --- needs_review: the reasons the rules raised that the LLM resolved are cleared
     remaining = [r for r in (rules.review_reason or "").split(";") if r]

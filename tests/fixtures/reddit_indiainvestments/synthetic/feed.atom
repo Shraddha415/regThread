@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Synthetic r/IndiaInvestments</title>
+  <id>urn:synthetic:reddit:indiainvestments</id>
+  <updated>2026-09-22T10:00:00+00:00</updated>
+  <entry>
+    <author><name>/u/synthetic_user_one</name><uri>https://www.reddit.com/user/synthetic_user_one</uri></author>
+    <id>t3_synaaa</id>
+    <link href="https://www.reddit.com/r/IndiaInvestments/comments/synaaa/upi_limit_question/"/>
+    <updated>2026-09-22T09:00:00+00:00</updated>
+    <title>Did the UPI limit change for large merchants?</title>
+    <content type="html">&lt;p&gt;I read that NPCI changed the UPI per-transaction limit for some merchants. Anyone seen the circular?&lt;/p&gt;</content>
+  </entry>
+  <entry>
+    <author><name>/u/synthetic_user_two</name></author>
+    <id>t3_synbbb</id>
+    <link href="https://www.reddit.com/r/IndiaInvestments/comments/synbbb/best_index_fund/"/>
+    <updated>2026-09-22T08:00:00+00:00</updated>
+    <title>Which index fund should I pick?</title>
+    <content type="html">&lt;p&gt;Looking for a long-term index fund recommendation.&lt;/p&gt;</content>
+  </entry>
+</feed>

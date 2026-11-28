@@ -24,6 +24,7 @@ Rules:
 9. needs_review: true when the effective date is ambiguous, the addressee block is missing, the text is truncated/garbled
    (OCR), or a modifier document cites no target. Give a one-line review_reason.
 10. Confidences are 0-1 floats reflecting how explicit the text is.
+11. mentions_issuers: which of RBI, SEBI, NPCI, BSE issued the document or are explicitly cited in it.
 
 Vocabulary (code — label):
 {vocabulary}

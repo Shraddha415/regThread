@@ -51,6 +51,9 @@ class ExtractionResult(_Strict):
     )
     verticals: list[Literal["payments", "lending", "other"]]
     relevance_score: float
+    mentions_issuers: list[Literal["RBI", "SEBI", "NPCI", "BSE"]] = Field(
+        description="Regulators and exchanges the document is issued by or explicitly refers to."
+    )
     mentions_companies: list[str]
     needs_review: bool
     review_reason: str | None

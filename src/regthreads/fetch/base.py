@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+from collections.abc import Callable
 from typing import Any, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -58,7 +59,7 @@ class SourceView(BaseModel):
     config: dict[str, Any]
 
     @classmethod
-    def of(cls, source: Source) -> SourceView:
+    def of(cls, source: Source, extra_config: dict[str, Any] | None = None) -> SourceView:
         return cls(
             id=source.id,
             key=source.key,
@@ -67,7 +68,7 @@ class SourceView(BaseModel):
             url=source.url,
             retention=str(source.retention),
             is_fact_source=source.is_fact_source,
-            config=dict(source.config),
+            config={**source.config, **(extra_config or {})},
         )
 
 
@@ -183,11 +184,26 @@ def register(adapter: SourceAdapter) -> SourceAdapter:
     return adapter
 
 
+_PREFIXES: dict[str, Callable[[str], SourceAdapter]] = {}
+
+
+def register_prefix(prefix: str, factory: Callable[[str], SourceAdapter]) -> None:
+    """One adapter class for a family of sources (``editorial_*``, ``newsroom_*``, ``reddit_*``): the source key
+    is passed to the factory. An exact registration still wins."""
+    _PREFIXES[prefix] = factory
+
+
 def get_adapter(source_key: str) -> SourceAdapter | None:
-    """The adapter for a source key, or ``None`` when the source has none yet (NPCI, editorial, ...)."""
+    """The adapter for a source key, or ``None`` when the source has none."""
     from regthreads.fetch import adapters  # noqa: F401  (importing the package registers them)
 
-    return _ADAPTERS.get(source_key)
+    exact = _ADAPTERS.get(source_key)
+    if exact is not None:
+        return exact
+    for prefix, factory in _PREFIXES.items():
+        if source_key.startswith(prefix):
+            return factory(source_key)
+    return None
 
 
 def registered_keys() -> list[str]:

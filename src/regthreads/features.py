@@ -79,6 +79,44 @@ REGISTRY: tuple[Feature, ...] = (
         "Summarise stories with the language model",
         "Write a short summary of each story when it changes, at most once a day each. Costs money, within the caps.",
     ),
+    Feature(
+        "news_layer",
+        "Follow news coverage",
+        "Collect news articles. Only a short excerpt and an own-words summary are kept, and they attach to stories.",
+    ),
+    Feature(
+        "community_layer",
+        "Follow community chatter",
+        "Collect forum posts about regulation, shown apart as unverified. The author is never stored.",
+    ),
+    Feature(
+        "company_layer",
+        "Follow watchlist companies",
+        "Collect company filings and newsroom posts, and link documents to the companies they name.",
+    ),
+    Feature(
+        "digest", "Build the daily digest", "Write the morning summary of what changed and store it in the archive."
+    ),
+    Feature(
+        "digest_email",
+        "Send the digest by email",
+        "Email the daily digest. Without mail settings it only reports that it is not set up.",
+    ),
+    Feature(
+        "digest_telegram",
+        "Send the digest on Telegram",
+        "Post the daily digest to Telegram. Without bot settings it only reports that it is not set up.",
+    ),
+    Feature(
+        "atom_feed",
+        "Publish the Atom feed",
+        "Offer the latest relevant documents as a feed that any feed reader can follow.",
+    ),
+    Feature(
+        "guided_tour",
+        "Show the first-visit tour",
+        "Offer the short guided tour of the briefing page the first time someone opens it.",
+    ),
 )
 _BY_KEY = {f.key: f for f in REGISTRY}
 
@@ -108,3 +146,25 @@ def set_enabled(session: Session, key: str, enabled: bool) -> Feature:
     feature = get(key)
     repo.set_override(session, key, enabled)
     return feature
+
+
+#: Settings-page grouping, in the order a reader thinks of the work (owner's request).
+GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("collecting", "Collecting", ("fetch", "news_layer", "community_layer", "company_layer")),
+    ("reading", "Reading documents", ("parse", "ocr")),
+    ("understanding", "Understanding them", ("extract_rules", "relevance_gate", "llm_extraction", "embeddings")),
+    (
+        "connecting",
+        "Connecting them",
+        ("link_citations", "announcement_pairing", "similarity_links", "threading", "thread_summaries"),
+    ),
+    ("telling", "Telling you about it", ("digest", "digest_email", "digest_telegram", "atom_feed")),
+    ("interface", "The interface", ("guided_tour",)),
+)
+
+
+def grouped(session: Session) -> list[tuple[str, list[tuple[Feature, bool]]]]:
+    """Every switch with its state, in the Settings page's groups. A switch missing from `GROUPS` would be
+    invisible to the owner, so a unit test asserts every registry key is in exactly one group."""
+    state = {f.key: on for f, on in listing(session)}
+    return [(title, [(get(k), state[k]) for k in keys]) for _id, title, keys in GROUPS]

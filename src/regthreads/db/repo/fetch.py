@@ -11,7 +11,7 @@ from sqlalchemy import literal, select, update
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.orm import Session
 
-from regthreads.db.models import Event, ExtractionStatus, FetchRun, RawDocument, RunStatus
+from regthreads.db.models import Event, ExtractionStatus, FetchRun, RawDocument, RunStatus, TextMethod
 
 
 def last_validators(session: Session, source_id: int) -> tuple[str | None, str | None]:
@@ -111,6 +111,8 @@ def insert_raw_document(
     storage_path: str | None,
     etag: str | None,
     last_modified: str | None,
+    text: str | None = None,
+    text_method: TextMethod = TextMethod.NONE,
 ) -> tuple[uuid.UUID, bool]:
     """``ON CONFLICT (content_hash) DO NOTHING``; returns ``(id, created)`` either way (§5.0)."""
     stmt = (
@@ -125,6 +127,8 @@ def insert_raw_document(
             storage_path=storage_path,
             http_etag=etag,
             http_last_modified=last_modified,
+            text=text,
+            text_method=text_method,
         )
         .on_conflict_do_nothing(index_elements=[RawDocument.content_hash])
         .returning(RawDocument.id)

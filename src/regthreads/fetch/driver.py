@@ -21,19 +21,25 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import re
+import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from sqlalchemy.orm import Session
 
 from regthreads import features
-from regthreads.db.models import RunStatus, Source
+from regthreads.config_loader import load_config
+from regthreads.db.models import RetentionPolicy, RunStatus, Source, SourceType, TextMethod
+from regthreads.db.repo import companies as companies_repo
 from regthreads.db.repo import fetch as fetch_repo
 from regthreads.db.repo import sources as sources_repo
+from regthreads.extract.rules import relevance
 from regthreads.fetch import storage
 from regthreads.fetch.base import ListingItem, RawDocRef, RunState, SourceAdapter, SourceView, get_adapter
 from regthreads.fetch.http import FetchError, PoliteClient
 from regthreads.logging import get_logger
+from regthreads.parse.html import html_to_text
 
 log = get_logger(__name__)
 
@@ -54,6 +60,8 @@ class FetchReport:
     errors: list[str] = field(default_factory=list)
     #: 401/403 on a document: a members-only circular. Counted apart from errors and never a breaker failure.
     restricted: list[str] = field(default_factory=list)
+    #: editorial/community items dropped by the keyword gate (never stored)
+    gated: int = 0
 
 
 def run(
@@ -63,6 +71,7 @@ def run(
     *,
     data_dir: Path,
     adapter: SourceAdapter | None = None,
+    light: LightHook | None = None,
 ) -> FetchReport:
     """One fetch run for one source. Never raises for a source-side failure; it records it."""
     if not features.is_enabled(session, "fetch"):
@@ -73,7 +82,10 @@ def run(
         log.info("fetch.no_adapter", source=source.key)
         return FetchReport(source.key, "no_adapter")
 
-    view = SourceView.of(source)
+    # F063: an adapter reads no tables, so what it needs from the database is handed to it
+    view = SourceView.of(
+        source, {"scrips": companies_repo.scrips(session)} if source.config.get("scrip_param") else None
+    )
     breaker = client.breaker_state(source.key)
     breaker.consecutive_failures, until = sources_repo.load_breaker(source)
     client.load_breaker(source.key, until)
@@ -100,7 +112,7 @@ def run(
     if report.status != "error" and state.not_modified:
         report.status = "skipped"
     elif report.status != "error":
-        _ingest_all(session, source, view, adapter, client, listed, data_dir, report)
+        _ingest_all(session, source, view, adapter, client, listed, data_dir, report, light)
 
     status = {"ok": RunStatus.OK, "partial": RunStatus.PARTIAL, "error": RunStatus.ERROR, "skipped": RunStatus.SKIPPED}
     fetch_repo.finish_run(
@@ -130,6 +142,74 @@ def run(
     return report
 
 
+LightHook = Callable[[Session, uuid.UUID, ListingItem, str], None]
+EXCERPT_CHARS = 300
+
+
+def _gated(session: Session, items: list[ListingItem], report: FetchReport) -> list[ListingItem]:
+    """§5.5: editorial and community items need an `editorial_gate` hit on title + feed summary to be stored at
+    all. With the `relevance_gate` switch off everything passes."""
+    gate_on = features.is_enabled(session, "relevance_gate")
+    keywords = load_config().keywords if gate_on else None
+    kept = []
+    for item in items:
+        summary = str(item.extra.get("feed_summary", ""))
+        if keywords is None or relevance.passes_editorial_gate(keywords, title=item.title, text=summary):
+            kept.append(item)
+        else:
+            report.gated += 1
+    return kept
+
+
+def _ingest_in_memory(
+    session: Session,
+    source: Source,
+    view: SourceView,
+    adapter: SourceAdapter,
+    client: PoliteClient,
+    item: ListingItem,
+    light: LightHook | None,
+) -> bool:
+    """§13.4-5 / §4.3: a source whose retention is not `full`. The body is fetched and held **in memory only**:
+    it is never written to disk or to `raw_documents.text`. What persists is the title, the URL, a <= 300
+    character excerpt *of the feed summary*, and (from the light pass) an own-words summary."""
+    content: bytes | None = None
+    mime: str | None = None
+    if item.inline_body is not None:
+        content, mime = item.inline_body.encode("utf-8"), item.inline_mime
+    else:
+        try:
+            resp = client.get(adapter.resolve_document(client, item))
+            content, mime = resp.content, resp.mime
+        except FetchError as exc:  # a paywalled or missing article still yields its feed summary
+            log.info("fetch.article_unavailable", source=source.key, url=item.doc_url, error=str(exc)[:120])
+    body = html_to_text(content) if content else ""
+    summary = str(item.extra.get("feed_summary") or "")
+    # only ever the feed's own summary: with none, nothing of the article body is kept (§13.4-5)
+    excerpt = (summary[:EXCERPT_CHARS] or None) if source.retention == RetentionPolicy.EXCERPT else None
+    digest = hashlib.sha256(content if content else f"{item.url}\n{item.title}".encode()).hexdigest()
+    raw_id, _created = fetch_repo.insert_raw_document(
+        session, source_id=source.id, url=item.doc_url, final_url=item.doc_url, content_hash=digest, mime=mime,
+        size_bytes=len(content or b""), storage_path=None, etag=None, last_modified=None,
+        text=excerpt, text_method=TextMethod.FEED,
+    )  # fmt: skip
+    confidence = 1.0
+    if item.published_at is None:
+        item = item.model_copy(update={"published_at": dt.datetime.now(dt.UTC)})
+        confidence = FALLBACK_PUBLISHED_CONFIDENCE
+    stub = adapter.to_event_stub(item, RawDocRef(url=item.doc_url, content_hash=digest, mime=mime), view)
+    values = stub.model_dump()
+    values.update(source_id=source.id, raw_document_id=raw_id, content_hash=digest, excerpt=excerpt)
+    if confidence < 1.0:
+        values["published_at_confidence"] = confidence
+    event_id = fetch_repo.insert_event_stub(session, values)
+    if event_id is None:
+        return False
+    if light is not None:
+        light(session, event_id, item, body or summary)
+    return True
+
+
 def _ingest_all(
     session: Session,
     source: Source,
@@ -139,9 +219,12 @@ def _ingest_all(
     listed: list[ListingItem],
     data_dir: Path,
     report: FetchReport,
+    light: LightHook | None = None,
 ) -> None:
     skip = [str(p) for p in source.config.get("skip_url_patterns", [])]  # e.g. Hindi paths (§4.3)
     items = [i for i in listed if not any(p in i.url or p in i.doc_url for p in skip)]
+    if source.source_type in (SourceType.EDITORIAL, SourceType.COMMUNITY):
+        items = _gated(session, items, report)
     report.items_seen = len(items)
 
     known_urls, known_ids = fetch_repo.known_items(
@@ -160,7 +243,7 @@ def _ingest_all(
     for item in fresh[:cap]:
         try:
             with session.begin_nested():
-                created = _ingest_one(session, source, view, adapter, client, item, data_dir)
+                created = _ingest_one(session, source, view, adapter, client, item, data_dir, light)
         except FetchError as exc:
             if re.search(r"HTTP 40[13]\b", str(exc)):
                 report.restricted.append(item.doc_url)
@@ -187,8 +270,11 @@ def _ingest_one(
     client: PoliteClient,
     item: ListingItem,
     data_dir: Path,
+    light: LightHook | None = None,
 ) -> bool:
     """Download (or take the inline body), store, and insert the stub. ``True`` if an event was created."""
+    if source.retention != RetentionPolicy.FULL:
+        return _ingest_in_memory(session, source, view, adapter, client, item, light)
     mime: str | None
     if item.inline_body is not None:
         content, mime, final_url = item.inline_body.encode("utf-8"), item.inline_mime, item.doc_url

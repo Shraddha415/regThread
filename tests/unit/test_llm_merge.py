@@ -52,7 +52,7 @@ def test_the_schema_is_generated_from_the_model_and_matches_the_contract() -> No
     schema = extraction_schema("test/model")
     assert schema["additionalProperties"] is False and "$defs" not in schema
     assert set(schema["required"]) == set(ExtractionResult.model_fields)
-    assert len(schema["required"]) == 18  # §5.6's EXTRACTION_SCHEMA
+    assert len(schema["required"]) == 19  # §5.6's 18 fields + mentions_issuers (F057, D-138)
     assert schema["properties"]["doc_kind"]["enum"][0] == "circular"
     assert schema["properties"]["effective_dates"]["items"]["required"] == ["date", "scope", "is_deadline"]
     text = str(schema)
@@ -81,6 +81,7 @@ def test_the_system_prompt_is_verbatim_with_the_vocabulary_filled_in() -> None:
     text = prompts.extract_system([("PA", "Payment Aggregators"), ("RE_ALL", "All regulated entities")])
     assert text.startswith("You are the extraction component of RegThreads")
     assert "10. Confidences are 0-1 floats reflecting how explicit the text is." in text
+    assert "11. mentions_issuers:" in text  # the one rule added after §5.6 (F057)
     assert "PA — Payment Aggregators\nRE_ALL — All regulated entities" in text
     assert "{vocabulary}" not in text
     assert "Never invent a date." in text and "Exclude the document's own number." in text

@@ -19,6 +19,7 @@
   "references_out": ["RBI/2025-26/148", "not a reference at all"],
   "verticals": ["payments"],
   "relevance_score": 0.92,
+  "mentions_issuers": ["RBI"],
   "mentions_companies": ["Acme Pay"],
   "needs_review": false,
   "review_reason": null

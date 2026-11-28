@@ -1,0 +1,34 @@
+{
+  "Table": [
+    {
+      "NEWSID": "SYN-0001",
+      "HEADLINE": "Example Payments Ltd - Receipt of in-principle approval from RBI as a Payment Aggregator",
+      "NEWSSUB": "Intimation under Regulation 30 of SEBI (LODR) Regulations",
+      "CATEGORYNAME": "Company Update",
+      "SUBCATNAME": "Award of Order / Receipt of Order",
+      "NEWS_DT": "2026-09-22T16:45:10",
+      "ATTACHMENTNAME": "syn-0001.pdf",
+      "SLONGNAME": "Example Payments Ltd"
+    },
+    {
+      "NEWSID": "SYN-0002",
+      "HEADLINE": "Example Payments Ltd - Closure of Trading Window",
+      "NEWSSUB": "Trading window closure intimation",
+      "CATEGORYNAME": "Company Update",
+      "SUBCATNAME": "Trading Window",
+      "NEWS_DT": "2026-09-22T11:00:00",
+      "ATTACHMENTNAME": "syn-0002.pdf",
+      "SLONGNAME": "Example Payments Ltd"
+    },
+    {
+      "NEWSID": "SYN-0003",
+      "HEADLINE": "Example Payments Ltd - Clarification on news item regarding RBI directions",
+      "NEWSSUB": "Clarification sought by exchange",
+      "CATEGORYNAME": "Company Update",
+      "SUBCATNAME": "Clarification",
+      "NEWS_DT": "2026-09-21T09:30:00",
+      "ATTACHMENTNAME": "",
+      "SLONGNAME": "Example Payments Ltd"
+    }
+  ]
+}

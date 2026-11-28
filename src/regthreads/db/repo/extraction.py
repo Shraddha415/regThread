@@ -252,3 +252,12 @@ def record_llm_failure(session: Session, event_id: uuid.UUID, error: str) -> Non
             updated_at=dt.datetime.now(dt.UTC),
         )
     )
+
+
+def merge_meta(session: Session, event_id: uuid.UUID, patch: dict[str, Any]) -> None:
+    """Merge keys into ``extraction_meta`` without touching status or any field. ``reviewed`` rows are refused."""
+    session.execute(
+        update(Event)
+        .where(Event.id == event_id, Event.extraction_status != ExtractionStatus.REVIEWED)
+        .values(extraction_meta=Event.extraction_meta.op("||")(literal(patch, type_=JSONB)))
+    )
