@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-11-28T17:25:57.436Z",
+        "reason": "agent decided: the owner chose this design from a prototype set in Inter and asked for it to be built as shown"
+      },
+      {
+        "rule": "layout-transition",
+        "value": "*",
+        "files": [
+          "src/regthreads/api/static/app.css"
+        ],
+        "createdAt": "2026-11-28T17:25:57.471Z",
+        "reason": "agent decided: the only match is the tour spotlight, a fixed-position leaf with no children, so resizing it reflows nothing"
+      }
+    ]
+  }
+}
