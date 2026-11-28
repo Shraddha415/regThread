@@ -26,6 +26,9 @@ from regthreads.db.models import PipelineState
 TICK_KEY = "pipeline.tick"
 LINK_WATERMARK_KEY = "link.watermark"
 EMBED_WATERMARK_KEY = "embed.watermark"
+#: §11.4 "thread_reviews": which multi-issuer threads a person has confirmed, ``{thread_id: confirmed_at}``. Kept
+#: here instead of in a table of its own (D-156): it is a handful of rows that only the backtest reads.
+THREAD_REVIEWS_KEY = "thread.reviews"
 
 
 def get(session: Session, key: str) -> dict[str, Any] | None:
@@ -42,6 +45,19 @@ def set_(session: Session, key: str, value: dict[str, Any]) -> None:
             set_={"value": stmt.excluded.value, "updated_at": stmt.excluded.updated_at},
         )
     )
+
+
+def confirm_thread(session: Session, thread_id: str, now: dt.datetime | None = None) -> bool:
+    """Record that a person confirmed a thread. ``True`` if it was not confirmed before."""
+    state = get(session, THREAD_REVIEWS_KEY) or {}
+    if thread_id in state:
+        return False
+    set_(session, THREAD_REVIEWS_KEY, {**state, thread_id: (now or dt.datetime.now(dt.UTC)).isoformat()})
+    return True
+
+
+def confirmed_threads(session: Session) -> dict[str, str]:
+    return dict(get(session, THREAD_REVIEWS_KEY) or {})
 
 
 def get_updated_at(session: Session, key: str) -> dt.datetime | None:

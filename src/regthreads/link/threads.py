@@ -28,7 +28,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from sqlalchemy.orm import Session
 
@@ -240,6 +240,9 @@ def assign_fact(session: Session, event: Event, cfg: LinkingFile) -> set[uuid.UU
                 f"triggered by event {event.id}",
                 key="-".join(str(x)[:8] for x in ordered),
             )
+            repo.log_refused_merge(
+                session, survivor, ordered[1], {"total": total, "cap": t.max_members, "event_id": str(event.id)}
+            )
             log.warning("threads.merge_refused", event_id=str(event.id), total=total)
             if own is not None:
                 target = own
@@ -393,6 +396,11 @@ def rebuild(
     for edge in repo.strong_edges(session, t.strong_min_confidence, list(by_id) or None):
         if edge.src in by_id and edge.dst in by_id and not uf.union(edge.src, edge.dst, t.max_members):
             refused += 1
+            src_thread, dst_thread = by_id[edge.src].thread_id, by_id[edge.dst].thread_id
+            if src_thread and dst_thread and src_thread != dst_thread:
+                repo.log_refused_merge(
+                    session, src_thread, dst_thread, {"rebuild": True, "edge_id": edge.id, "cap": t.max_members}
+                )
             alerts_repo.raise_once(
                 session, AlertKind.MERGE_REFUSED, f"rebuild: edge {edge.id} would exceed {t.max_members} members",
                 key=f"edge{edge.id}",
@@ -497,19 +505,28 @@ class BacktestReport:
     pending_references: int
     merges_refused: int
     oversized: list[Thread]
+    confirmed: dict[str, str] = field(default_factory=dict)
 
     def render(self, since: dt.date) -> str:
         lines = [f"thread backtest since {since}"]
         if not self.by_month:
             lines.append("no thread with two or more issuers among its fact members.")
+        months_met = 0
         for month, found in sorted(self.by_month.items()):
-            lines.append(f"{month}: {len(found)} multi-issuer thread(s)")
-            lines += [f"    {t.id}  {'+'.join(t.issuers)}  {t.member_count} members  {t.title[:60]}" for t in found]
+            done = sum(str(t.id) in self.confirmed for t in found)
+            months_met += done > 0
+            lines.append(f"{month}: {len(found)} multi-issuer thread(s), {done} confirmed by a person")
+            lines += [
+                f"    {t.id}  {'+'.join(t.issuers)}  {t.member_count} members  "
+                f"{'confirmed' if str(t.id) in self.confirmed else 'UNCONFIRMED'}  {t.title[:60]}"
+                for t in found
+            ]
+        lines.append(f"months with at least one confirmed cross-regulator thread: {months_met} of {len(self.by_month)}")
         lines.append(f"pending references unresolved: {self.pending_references}")
-        lines.append(f"merges refused (alerts): {self.merges_refused}")
+        lines.append(f"merges refused (thread_merges rows): {self.merges_refused}")
         lines.append(f"threads over 20 members (over-merging candidates): {len(self.oversized)}")
         lines += [f"    {t.id}  {t.member_count} members  {t.title[:60]}" for t in self.oversized]
-        lines.append("Each multi-issuer thread must still be confirmed by a person (thread_reviews is not built).")
+        lines.append("Confirm a thread with `regthreads threads confirm <id>` after reading it against its sources.")
         return "\n".join(lines)
 
 
@@ -520,5 +537,8 @@ def backtest(session: Session, since: dt.date) -> BacktestReport:
     by_month: dict[str, list[Thread]] = {}
     for thread, published in repo.multi_issuer_threads(session, ist_midnight(since).astimezone(dt.UTC)):
         by_month.setdefault(to_ist_date(published).strftime("%Y-%m"), []).append(thread)
-    refused = len(alerts_repo.list_recent(session, AlertKind.MERGE_REFUSED, limit=1000))
-    return BacktestReport(by_month, citations_repo.count_open_pending(session), refused, repo.oversized(session, 20))
+    refused = repo.count_refused_merges(session)
+    return BacktestReport(
+        by_month, citations_repo.count_open_pending(session), refused, repo.oversized(session, 20),
+        pipeline_state.confirmed_threads(session),
+    )  # fmt: skip

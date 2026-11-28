@@ -326,6 +326,27 @@ def log_merge(session: Session, survivor: uuid.UUID, absorbed: uuid.UUID, reason
     session.flush()
 
 
+REFUSED = ThreadMerge.reason["refused"].astext == "true"
+
+
+def log_refused_merge(session: Session, survivor: uuid.UUID, absorbed: uuid.UUID, reason: dict[str, Any]) -> bool:
+    """§6.6 / D-070 / F078: a merge the guardrail refused is a `thread_merges` row with ``reason.refused = true``
+    (no new table), once per pair, so the backtest can count it. ``True`` if the row is new."""
+    if session.execute(
+        select(ThreadMerge.id).where(
+            ThreadMerge.survivor_id == survivor, ThreadMerge.absorbed_id == absorbed, REFUSED
+        ).limit(1)
+    ).first():
+        return False
+    session.add(ThreadMerge(survivor_id=survivor, absorbed_id=absorbed, reason={**reason, "refused": True}))
+    session.flush()
+    return True
+
+
+def count_refused_merges(session: Session) -> int:
+    return int(session.execute(select(func.count()).select_from(ThreadMerge).where(REFUSED)).scalar_one())
+
+
 def update_thread(session: Session, thread: Thread, values: dict[str, Any]) -> bool:
     """Write only the fields that differ, so recomputing an unchanged thread changes nothing (§13.4-8)."""
     changed = {k: v for k, v in values.items() if getattr(thread, k) != v}
@@ -356,7 +377,11 @@ def suppress_edges_between(session: Session, left: Collection[uuid.UUID], right:
 
 
 def merges_for(session: Session, survivor: uuid.UUID) -> list[ThreadMerge]:
-    return list(session.execute(select(ThreadMerge).where(ThreadMerge.survivor_id == survivor)).scalars())
+    return list(
+        session.execute(
+            select(ThreadMerge).where(ThreadMerge.survivor_id == survivor, ~REFUSED)  # refusals are not merges
+        ).scalars()
+    )
 
 
 # ===========================================================================  summaries (§5.7)
