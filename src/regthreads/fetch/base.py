@@ -102,6 +102,7 @@ class RunState(BaseModel):
 
     prev_etag: str | None = None
     prev_last_modified: str | None = None
+    prev_listing_hash: str | None = None
     etag: str | None = None
     last_modified: str | None = None
     http_status: int | None = None

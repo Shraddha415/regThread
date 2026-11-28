@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -51,6 +52,8 @@ class FetchReport:
     items_known: int = 0
     duplicates: int = 0
     errors: list[str] = field(default_factory=list)
+    #: 401/403 on a document: a members-only circular. Counted apart from errors and never a breaker failure.
+    restricted: list[str] = field(default_factory=list)
 
 
 def run(
@@ -79,7 +82,11 @@ def run(
         return FetchReport(source.key, "degraded")
 
     etag, last_modified = fetch_repo.last_validators(session, source.id)
-    state = RunState(prev_etag=etag, prev_last_modified=last_modified)
+    state = RunState(
+        prev_etag=etag,
+        prev_last_modified=last_modified,
+        prev_listing_hash=fetch_repo.last_listing_hash(session, source.id),
+    )
     row = fetch_repo.start_run(session, source.id)
     report = FetchReport(source.key, "ok")
 
@@ -155,6 +162,10 @@ def _ingest_all(
             with session.begin_nested():
                 created = _ingest_one(session, source, view, adapter, client, item, data_dir)
         except FetchError as exc:
+            if re.search(r"HTTP 40[13]\b", str(exc)):
+                report.restricted.append(item.doc_url)
+                log.info("fetch.restricted", source=source.key, url=item.doc_url)
+                continue
             report.errors.append(f"{item.doc_url}: {exc}")
             log.warning("fetch.item_failed", source=source.key, url=item.doc_url, error=str(exc))
             continue

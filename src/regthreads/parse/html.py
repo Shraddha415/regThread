@@ -69,3 +69,29 @@ def html_to_text(markup: str | bytes, selector: str | None = None) -> str:
         return extracted.strip()
     body = soup.body or soup
     return _flatten(body)
+
+
+def find_pdf_link(markup: str | bytes, base_url: str) -> str | None:
+    """The PDF a landing page points at: ``<a href=*.pdf>``, ``<iframe|embed src>`` or ``<object data>``,
+    including a viewer URL carrying it as ``?file=<url>`` (the form SEBI's landing pages are reported to
+    use - **unverified**, V6 in docs/source-notes.md). The first match wins; ``None`` if there is none."""
+    from urllib.parse import parse_qs, urljoin, urlparse
+
+    if isinstance(markup, bytes):
+        markup = UnicodeDammit(markup, ["utf-8", "windows-1252"]).unicode_markup or ""
+    soup = BeautifulSoup(markup, "lxml")
+    candidates: list[str] = []
+    for tag, attr in (("a", "href"), ("iframe", "src"), ("embed", "src"), ("object", "data")):
+        for node in soup.find_all(tag):
+            value = node.get(attr)
+            if isinstance(value, str) and value.strip():
+                candidates.append(value.strip())
+    for value in candidates:
+        absolute = urljoin(base_url, value)
+        parsed = urlparse(absolute)
+        embedded = parse_qs(parsed.query).get("file")
+        if embedded and embedded[0].lower().split("?")[0].endswith(".pdf"):
+            return urljoin(base_url, embedded[0])
+        if parsed.path.lower().endswith(".pdf"):
+            return absolute
+    return None

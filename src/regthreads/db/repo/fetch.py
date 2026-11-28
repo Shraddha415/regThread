@@ -29,6 +29,21 @@ def last_validators(session: Session, source_id: int) -> tuple[str | None, str |
     return (row[0], row[1]) if row else (None, None)
 
 
+def last_listing_hash(session: Session, source_id: int) -> str | None:
+    """The listing hash of the latest *fully good* run (``partial`` is excluded: its failed items must be
+    retried even if the page did not change)."""
+    return session.execute(
+        select(FetchRun.listing_hash)
+        .where(
+            FetchRun.source_id == source_id,
+            FetchRun.status.in_((RunStatus.OK, RunStatus.SKIPPED)),
+            FetchRun.listing_hash.is_not(None),
+        )
+        .order_by(FetchRun.started_at.desc(), FetchRun.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
 def start_run(session: Session, source_id: int) -> FetchRun:
     run = FetchRun(source_id=source_id, status=RunStatus.RUNNING)
     session.add(run)

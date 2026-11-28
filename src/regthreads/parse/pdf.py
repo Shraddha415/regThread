@@ -51,3 +51,18 @@ def extract_pages(content: bytes) -> PdfPages:
         raise PdfError(f"could not extract text: {exc}") from exc
     finally:
         doc.close()
+
+
+def render_page_png(content: bytes, page_number: int, dpi: int) -> bytes:
+    """One page as a PNG at ``dpi`` (1-based), for OCR (§2.3)."""
+    try:
+        doc = pymupdf.open(stream=content, filetype="pdf")
+    except Exception as exc:
+        raise PdfError(f"not a readable PDF: {exc}") from exc
+    try:
+        pixmap = doc[page_number - 1].get_pixmap(dpi=dpi)
+        return bytes(pixmap.tobytes("png"))
+    except Exception as exc:
+        raise PdfError(f"could not render page {page_number}: {exc}") from exc
+    finally:
+        doc.close()

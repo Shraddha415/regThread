@@ -40,6 +40,7 @@ def save_parsed(
     ocr_pages: int,
     language: str | None,
     keep_file: bool,
+    note: str | None = None,
 ) -> None:
     """Write the parse outcome. ``text`` is already shaped by the retention policy."""
     raw.text = text
@@ -47,7 +48,7 @@ def save_parsed(
     raw.page_count = page_count
     raw.ocr_pages = ocr_pages
     raw.language = language
-    raw.parse_error = None
+    raw.parse_error = note[:1000] if note else None  # a non-fatal note (OCR missing, scan truncated)
     if not keep_file:
         raw.storage_path = None  # §13.4-5
     session.flush()
@@ -76,6 +77,19 @@ def drop_events(session: Session, raw_id: uuid.UUID, reason: str) -> int:
         .values(extraction_status=ExtractionStatus.SKIPPED, review_reason=reason)
     )
     return int(getattr(result, "rowcount", 0) or 0)
+
+
+def set_pdf_url(session: Session, raw_id: uuid.UUID, url: str) -> None:
+    """Record the PDF a landing page links to, without overwriting one the adapter already knew."""
+    session.execute(
+        update(Event)
+        .where(
+            Event.raw_document_id == raw_id,
+            Event.pdf_url.is_(None),
+            Event.extraction_status != ExtractionStatus.REVIEWED,
+        )
+        .values(pdf_url=url)
+    )
 
 
 def set_excerpt(session: Session, raw_id: uuid.UUID, excerpt: str) -> None:

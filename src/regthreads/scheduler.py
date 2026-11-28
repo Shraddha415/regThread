@@ -32,7 +32,7 @@ log = get_logger(__name__)
 
 JOB_DEFAULTS = {"coalesce": True, "max_instances": 1, "misfire_grace_time": 300}
 #: Issuers whose sources are scheduled in Phase 1.
-PHASE_1_ISSUERS = frozenset({"RBI", "SEBI"})
+PHASE_1_ISSUERS = frozenset({"RBI", "SEBI", "NPCI"})  # NPCI sources ship disabled (V7), so no job is created yet
 
 _client: PoliteClient | None = None
 
@@ -80,6 +80,16 @@ def fetch_trigger(timezone: str | tzinfo = IST) -> OrTrigger:
     )
 
 
+def npci_trigger(timezone: str | tzinfo = IST) -> OrTrigger:
+    """§2.4: hourly 08:00-22:00 IST, every 3 hours otherwise."""
+    return OrTrigger(
+        [
+            CronTrigger(hour="8-21", minute="0", timezone=timezone),
+            CronTrigger(hour="23,2,5", minute="0", timezone=timezone),
+        ]
+    )
+
+
 def build_scheduler() -> BlockingScheduler:
     """The scheduler with §2.4's Phase 1 jobs registered (not started)."""
     settings = get_settings()
@@ -95,7 +105,8 @@ def build_scheduler() -> BlockingScheduler:
     adapters = set(registered_keys())
     for source in sources:
         if source.enabled and source.issuer in PHASE_1_ISSUERS and source.key in adapters:
-            scheduler.add_job(fetch_job, fetch_trigger(settings.tz), args=[source.key], id=f"fetch:{source.key}")
+            trigger = npci_trigger(settings.tz) if source.issuer == "NPCI" else fetch_trigger(settings.tz)
+            scheduler.add_job(fetch_job, trigger, args=[source.key], id=f"fetch:{source.key}")
     scheduler.add_job(
         tick_job, IntervalTrigger(minutes=settings.pipeline_tick_minutes), id="pipeline.tick", name="pipeline tick"
     )

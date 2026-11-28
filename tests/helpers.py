@@ -23,11 +23,12 @@ def make_pdf(*pages: str) -> bytes:
     return bytes(data)
 
 
-def make_image_only_pdf() -> bytes:
-    """A PDF whose only page is a drawing: no text layer at all, like a scan."""
+def make_image_only_pdf(pages: int = 1) -> bytes:
+    """A PDF of drawings only: no text layer at all, like a scan."""
     doc = pymupdf.open()
-    page = doc.new_page()
-    page.draw_rect(pymupdf.Rect(100, 100, 300, 300), fill=(0, 0, 0))
+    for _ in range(pages):
+        page = doc.new_page()
+        page.draw_rect(pymupdf.Rect(100, 100, 300, 300), fill=(0, 0, 0))
     data = doc.tobytes()
     doc.close()
     return bytes(data)

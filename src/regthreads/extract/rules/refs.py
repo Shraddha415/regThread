@@ -219,6 +219,18 @@ def npci_ref_from_title(title: str, product: str, published: dt.date) -> Ref | N
     return Ref(f"NPCI/{product.upper()}/OC-{num}/{fy}", "top_level", "NPCI", m.group(0), m.start(), m.end())
 
 
+def npci_addendum_target(title: str, product: str) -> Citation | None:
+    """§4.3: ``Addendum to OC 95`` cites the base circular, in the short form (the base's own FY is not
+    known from the addendum, F047), so it resolves through the base's ``kind='short'`` alias."""
+    if not re.search(r"\baddend(?:um|a)\b", title, re.IGNORECASE):
+        return None
+    m = NPCI_TITLE.search(title)
+    if not m:
+        return None
+    canonical = f"NPCI/{product.upper()}/OC-{_strip_zeros(m['num'])}{m['suffix'].upper()}"
+    return Citation(canonical, m.group(0), "NPCI", None)
+
+
 # --------------------------------------------------------------------------- own vs cited
 _TO_LINE = re.compile(r"^\s*To,?\s*$", re.IGNORECASE | re.MULTILINE)
 HEADER_CHARS = 600
@@ -302,7 +314,9 @@ def analyse(
         own = own[-1:]
 
     if issuer == "NPCI" and published is not None:
-        if not own and title and product:
+        # An addendum's title names the circular it amends ("Addendum to OC 95"); that number is its
+        # target, not its own identity (see `npci_addendum_target`).
+        if not own and title and product and not re.search(r"\baddend(?:um|a)\b", title, re.IGNORECASE):
             from_title = npci_ref_from_title(title, product, published)
             if from_title:
                 own.append(from_title)
