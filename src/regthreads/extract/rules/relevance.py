@@ -60,6 +60,7 @@ def score(
     department: str | None = None,
     meant_for: str | None = None,
     applies_to: Sequence[str] = (),
+    gate_enabled: bool = True,
 ) -> RelevanceResult:
     haystack = "\n".join(p for p in (title, text[:TEXT_WINDOW], meant_for or "", department or "") if p)
     result = RelevanceResult()
@@ -98,7 +99,7 @@ def score(
 
     result.scores = {v: round(min(1.0, max(0.0, s)), 4) for v, s in raw.items()}
 
-    if issuer.upper() == "SEBI":
+    if issuer.upper() == "SEBI" and gate_enabled:
         gate = matched_terms(haystack, keywords.sebi_gate.terms)
         result.gate_passed = bool(gate)
         if not gate:
@@ -111,3 +112,46 @@ def score(
     low, high_ = UNDECIDED_BAND
     result.undecided = any(low <= s <= high_ for s in result.scores.values())
     return result
+
+
+# --------------------------------------------------------------------------- gates and eligibility (§5.5)
+#: §2.2 / F058: the LLM is asked when the rules score the document at least this.
+LLM_MIN_RELEVANCE = 0.3
+#: §4.8: digest and Atom feed include events at or above this that are not only `other`.
+DIGEST_MIN_RELEVANCE = 0.5
+#: F059: a regulator document the rules could not address is always worth one call.
+UNADDRESSED_CONFIDENCE = 0.40
+
+
+def passes_editorial_gate(keywords: KeywordsFile, *, title: str, text: str, gate_enabled: bool = True) -> bool:
+    """§5.5: editorial/community items need an `editorial_gate` hit to be stored at all."""
+    if not gate_enabled:
+        return True
+    haystack = "\n".join(p for p in (title, text[:TEXT_WINDOW]) if p)
+    return bool(matched_terms(haystack, keywords.editorial_gate.terms))
+
+
+def needs_llm(
+    *,
+    relevance_score: float,
+    undecided: bool,
+    is_regulator: bool,
+    applies_to_confidence: float,
+    gate_enabled: bool = True,
+) -> bool:
+    """§2.2 / F058 / F059: ``relevance >= 0.3`` or undecided or an unaddressed regulator document.
+    With the relevance gate off everything is treated as relevant."""
+    if not gate_enabled:
+        return True
+    return (
+        relevance_score >= LLM_MIN_RELEVANCE
+        or undecided
+        or (is_regulator and applies_to_confidence <= UNADDRESSED_CONFIDENCE)
+    )
+
+
+def is_digest_eligible(relevance_score: float, verticals: Sequence[str], *, gate_enabled: bool = True) -> bool:
+    """§8.1 / §7 feed: relevance >= 0.5 and not only `other`. Gate off: everything qualifies."""
+    if not gate_enabled:
+        return True
+    return relevance_score >= DIGEST_MIN_RELEVANCE and any(v != "other" for v in verticals)

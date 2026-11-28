@@ -14,7 +14,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import and_, delete, literal, or_, select, update
+from sqlalchemy import and_, case, delete, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.orm import Session
 
@@ -25,6 +25,7 @@ from regthreads.db.models import (
     RawDocument,
     ReferenceAlias,
     Source,
+    SourceType,
     TextMethod,
 )
 
@@ -169,3 +170,85 @@ def record_rules_failure(session: Session, event_id: uuid.UUID, error: str) -> b
         update(Event).where(Event.id == event_id, Event.extraction_status == ExtractionStatus.PENDING).values(**values)
     )
     return failed
+
+
+# --------------------------------------------------------------------------- the LLM stage (§2.2 extract-llm)
+MAX_LLM_FAILURES = 2
+_SOURCE_RANK = case(
+    (Event.source_type == SourceType.REGULATOR, 0),
+    (Event.source_type == SourceType.EXCHANGE, 1),
+    else_=2,
+)
+
+
+def llm_candidates(session: Session, version: int, limit: int) -> list[tuple[Event, RawDocument | None, Source]]:
+    """§5.6: ``rules_done`` events, plus ``llm_done`` ones below the current ``EXTRACTION_VERSION``
+    (re-extraction, oldest first). Regulators by relevance first, then exchanges, then the rest. Events
+    that failed validation twice are left alone. ``reviewed`` rows are never selected (§13.4-3)."""
+    failures = Event.extraction_meta["llm_failures"].as_integer()
+    stmt = (
+        select(Event, RawDocument, Source)
+        .join(Source, Source.id == Event.source_id)
+        .outerjoin(RawDocument, RawDocument.id == Event.raw_document_id)
+        .where(
+            or_(
+                Event.extraction_status == ExtractionStatus.RULES_DONE,
+                and_(Event.extraction_status == ExtractionStatus.LLM_DONE, Event.extraction_version < version),
+            ),
+            or_(failures.is_(None), failures < MAX_LLM_FAILURES),
+        )
+        .order_by(_SOURCE_RANK, Event.relevance_score.desc(), Event.published_at.desc(), Event.id)
+        .limit(limit)
+    )
+    return [(e, r, s) for e, r, s in session.execute(stmt).all()]
+
+
+def write_llm(
+    session: Session,
+    event_id: uuid.UUID,
+    values: dict[str, Any],
+    meta_patch: dict[str, Any],
+    *,
+    model: str,
+    version: int,
+) -> None:
+    """Merge result -> row, status ``llm_done``. The WHERE refuses ``reviewed`` rows."""
+    session.execute(
+        update(Event)
+        .where(Event.id == event_id, Event.extraction_status != ExtractionStatus.REVIEWED)
+        .values(
+            updated_at=dt.datetime.now(dt.UTC),
+            extraction_status=ExtractionStatus.LLM_DONE,
+            extraction_model=model,
+            extraction_version=version,
+            extraction_meta=Event.extraction_meta.op("||")(literal(meta_patch, type_=JSONB)),
+            **values,
+        )
+    )
+
+
+def mark_skipped(session: Session, event_id: uuid.UUID, reason: str) -> None:
+    """Irrelevant to the LLM (§2.2): the event keeps its rules result and leaves the queue."""
+    session.execute(
+        update(Event)
+        .where(Event.id == event_id, Event.extraction_status == ExtractionStatus.RULES_DONE)
+        .values(extraction_status=ExtractionStatus.SKIPPED, review_reason=reason, updated_at=dt.datetime.now(dt.UTC))
+    )
+
+
+def record_llm_failure(session: Session, event_id: uuid.UUID, error: str) -> None:
+    """Schema-invalid after the repair retry: stays ``rules_done``, flagged, counted (§5.6)."""
+    current = session.execute(
+        select(Event.extraction_meta["llm_failures"].as_integer()).where(Event.id == event_id)
+    ).scalar_one_or_none() or 0
+    patch = {"llm_failures": current + 1, "llm_error": error[:500]}
+    session.execute(
+        update(Event)
+        .where(Event.id == event_id, Event.extraction_status != ExtractionStatus.REVIEWED)
+        .values(
+            needs_review=True,
+            review_reason="llm_schema_invalid",
+            extraction_meta=Event.extraction_meta.op("||")(literal(patch, type_=JSONB)),
+            updated_at=dt.datetime.now(dt.UTC),
+        )
+    )

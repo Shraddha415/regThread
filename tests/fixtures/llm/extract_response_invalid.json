@@ -1,0 +1,6 @@
+{
+  "doc_kind": "circular",
+  "summary": "Missing most required fields and using a value outside the enum.",
+  "change_type": "rewrite",
+  "relevance_score": "high"
+}

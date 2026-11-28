@@ -69,6 +69,7 @@ def process(
     text: str,
     vocab: applies_to.Vocab,
     keywords: KeywordsFile,
+    gate_enabled: bool = True,
 ) -> str:
     """Run every rule on one event and persist. Returns ``"done"`` or ``"duplicate"`` (event removed)."""
     meta = event.extraction_meta or {}
@@ -97,6 +98,10 @@ def process(
         title=event.title,
         product=source.config.get("product"),
     )
+    if event.issuer == "NPCI" and source.config.get("product"):
+        target = refs.npci_addendum_target(event.title, str(source.config["product"]))
+        if target and target.canonical not in {c.canonical for c in found.cited}:
+            found.cited.append(target)
     values["references_out"] = [c.canonical for c in found.cited]
     patch["citations"] = [
         {
@@ -161,6 +166,7 @@ def process(
         department=listing.get("department"),
         meant_for=listing.get("meant_for"),
         applies_to=applied.codes,
+        gate_enabled=gate_enabled,
     )
     values.update(verticals=[Vertical(v) for v in scored.verticals], relevance_score=scored.relevance_score)
     patch["verticals"] = _field(
@@ -179,6 +185,13 @@ def process(
     if reasons:
         values.update(needs_review=True, review_reason=";".join(reasons))
 
+    if source.source_type in (SourceType.EDITORIAL, SourceType.COMMUNITY) and not relevance.passes_editorial_gate(
+        keywords, title=event.title, text=text, gate_enabled=gate_enabled
+    ):
+        # §5.5: editorial/community items need an editorial_gate hit to be stored at all.
+        values.update(extraction_status=ExtractionStatus.SKIPPED, review_reason="editorial_gate")
+        repo.write_rules(session, event.id, values, patch)
+        return "done"
     values["extraction_status"] = ExtractionStatus.RULES_DONE
     repo.write_rules(session, event.id, values, patch)
     return "done"
@@ -200,6 +213,7 @@ def run(
     if not batch:
         return report
     kw = keywords or load_config().keywords
+    gate_enabled = features.is_enabled(session, "relevance_gate")
     vocab = applies_to.Vocab.build((e.code, e.label, e.aliases) for e in entity_types_repo.list_all(session))
     texts = transient_texts or {}
 
@@ -208,7 +222,8 @@ def run(
         try:
             with session.begin_nested():
                 outcome = process(
-                    session, event, raw, source, text=texts.get(raw.id) or raw.text or "", vocab=vocab, keywords=kw
+                    session, event, raw, source, text=texts.get(raw.id) or raw.text or "", vocab=vocab, keywords=kw,
+                    gate_enabled=gate_enabled,
                 )
         except Exception as exc:
             log.exception("rules.failed", event_id=str(event_id))
