@@ -35,6 +35,14 @@ sources_app = typer.Typer(help="Source registry and probing (§4).", no_args_is_
 app.add_typer(sources_app, name="sources")
 llm_app = typer.Typer(help="LLM access through LiteLLM (§5.6).", no_args_is_help=True)
 app.add_typer(llm_app, name="llm")
+extract_app = typer.Typer(help="Extraction stages (§5).", no_args_is_help=True)
+app.add_typer(extract_app, name="extract")
+pipeline_app = typer.Typer(help="The chained pipeline (§2.2).", no_args_is_help=True)
+app.add_typer(pipeline_app, name="pipeline")
+link_app = typer.Typer(help="Linking (§6).", no_args_is_help=True)
+app.add_typer(link_app, name="link")
+features_app = typer.Typer(help="Feature switches: turn pipeline capabilities on and off.", no_args_is_help=True)
+app.add_typer(features_app, name="features")
 
 
 @app.callback()
@@ -271,6 +279,108 @@ def llm_probe(
 
     if not outcome.ok:
         raise typer.Exit(code=1)
+
+
+@app.command("fetch")
+def fetch(key: str = typer.Argument(..., help="Source key, e.g. rbi_notifications.")) -> None:
+    """One fetch run for one source (§4.1). Needs CONTACT_EMAIL and a prior `sources sync`."""
+    from regthreads.fetch.service import fetch_source
+
+    try:
+        report = fetch_source(key)
+    except Exception as exc:  # ConfigError (no contact email) and LookupError (no such source)
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(
+        f"{report.source_key}: {report.status} — seen {report.items_seen}, new {report.items_new}, "
+        f"already known {report.items_known}, duplicates {report.duplicates}, errors {len(report.errors)}"
+    )
+    for error in report.errors:
+        typer.secho(f"  {error}", fg=typer.colors.YELLOW, err=True)
+    if report.status == "error":
+        raise typer.Exit(code=1)
+
+
+@app.command("parse")
+def parse(limit: int = typer.Option(200, help="Most documents to parse in this run.")) -> None:
+    """Turn downloaded documents into text (§2.3). Retention is applied here."""
+    from regthreads.db.engine import session
+    from regthreads.parse import runner
+
+    with session() as s:
+        result = runner.run(s, data_dir=get_settings().data_dir, limit=limit)
+    typer.echo(result.report.summary())
+
+
+@extract_app.command("rules")
+def extract_rules(limit: int = typer.Option(200, help="Most events to process in this run.")) -> None:
+    """Run the deterministic extraction rules over pending events (§5.1-§5.5)."""
+    from regthreads.db.engine import session
+    from regthreads.extract.rules import runner
+
+    with session() as s:
+        report = runner.run(s, limit=limit)
+    typer.echo(report.summary())
+
+
+@pipeline_app.command("tick")
+def pipeline_tick() -> None:
+    """parse → rules → citations, once (§2.2). Reports which stages ran."""
+    from regthreads import pipeline
+
+    report = pipeline.tick()
+    for line in report.lines():
+        typer.echo(line)
+    if not report.ok:
+        raise typer.Exit(code=1)
+
+
+@link_app.command("resolve-pending")
+def link_resolve_pending() -> None:
+    """Retry every unresolved citation against the aliases we now hold (§6.2)."""
+    from regthreads.db.engine import session
+    from regthreads.link import citations
+
+    with session() as s:
+        report = citations.resolve_pending(s)
+    typer.echo(report.summary())
+
+
+@features_app.command("list")
+def features_list() -> None:
+    """Every switch, whether it is on, and what it does."""
+    from regthreads import features
+    from regthreads.db.engine import session
+
+    with session() as s:
+        rows = features.listing(s)
+    for feature, enabled in rows:
+        typer.echo(f"{'on ' if enabled else 'off'}  {feature.key:<16} {feature.label} — {feature.description}")
+
+
+def _flip(key: str, enabled: bool) -> None:
+    from regthreads import features
+    from regthreads.db.engine import session
+
+    try:
+        with session() as s:
+            feature = features.set_enabled(s, key, enabled)
+    except features.UnknownFeature as exc:
+        typer.secho(str(exc.args[0]), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(f"{feature.key}: {'on' if enabled else 'off'} ({feature.label})")
+
+
+@features_app.command("enable")
+def features_enable(key: str = typer.Argument(..., help="Feature key; see `features list`.")) -> None:
+    """Switch a capability on."""
+    _flip(key, True)
+
+
+@features_app.command("disable")
+def features_disable(key: str = typer.Argument(..., help="Feature key; see `features list`.")) -> None:
+    """Switch a capability off. Its stage logs that it was skipped and does nothing."""
+    _flip(key, False)
 
 
 @app.command("serve")

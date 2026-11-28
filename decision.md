@@ -1188,3 +1188,309 @@ building it for real rather than copying the prototype:
 
 The wording moved to the reader's vocabulary at the same time ("applies to you", "deadline", "open for
 comments", "story"), because the owner found the earlier labels hard for a first-time user.
+
+### 2026-11-29 IST — D-090 · impl · The adapter contract differs from the §4.1 snippet in three small ways
+
+**What.** (1) Adapters receive a frozen `SourceView` and `RawDocRef` (Pydantic) instead of ORM rows;
+`EventStub` is a Pydantic model holding exactly the fetch-time columns of `events`. (2) `list_items` takes a
+`RunState` rather than a `FetchRun`: the previous run's ETag / Last-Modified go *in*, and the response's
+validators, status, listing hash and 304 flag come *out* for the driver to persist. The adapter makes its
+one conditional request through `RunState.listing_request()`. (3) `ListingItem` gained `inline_body` /
+`inline_mime`, for a listing that already carries the document.
+
+**Why.** (1) is finding F044: §4.1 names `Source`/`RawDocument`/`FetchRun`/`EventStub` and no section
+defines them, and an ORM row would give an adapter a session-bound object it could use to reach the
+database (§13.4-2). (2) is D-041 made concrete: a `FetchRun` is the *current* run, so it cannot be where
+the *previous* validators come from, and the contract left no way for the validators of this response to
+reach `fetch_runs`. (3) is D-091. All three are covered by `tests/unit/test_adapters.py`, and
+`test_invariants.py` now fails if an adapter imports the repo, the engine, `httpx`, a PDF library or
+`open()`s a file.
+
+### 2026-11-29 IST — D-091 · impl · RBI's RSS `<description>` is the document; the landing page is a fallback
+
+**What.** For `rbi_notifications` and `rbi_press_releases` the feed's `<description>` (a CDATA HTML table)
+is stored as the document (`inline_body`) when it holds at least 200 characters of text; otherwise the
+driver downloads the landing page. `rbi_circular_index` and `rbi_drafts` have no body in the listing, so
+the index points at `NotificationUser.aspx?Id=<n>&Mode=0` and the drafts adapter at the PDF on the row.
+
+**Why.** The saved feed (`tests/fixtures/rbi_notifications/listing.xml`, taken live on 2026-09-24) carries
+the whole circular — reference, date, addressee, body — so a second request per item would fetch text we
+already hold, at 5 s spacing, from a site whose WAF already rejects one User-Agent form (D-074). §4.3's
+"landing page → first `<a href*=rdocs…PDF>`" chain therefore applies only to the fallback and to the index
+backfill. **V5 (landing → PDF selectors) is still open** and nothing was fetched tonight to resolve it; the
+fallback path is exercised only by a synthetic page in the tests. The index's `Id` equals the feed link's
+`Id` (13712 is `RBI/2026-2027/269` in both fixtures), which is what lets the two sources share one
+`raw_documents.url` and deduplicate.
+
+### 2026-11-29 IST — D-092 · impl · Listing metadata reaches an event that another source created
+
+**What.** When the circular index lists a document that the feed already delivered, the driver calls
+`fetch.attach_listing_metadata`, which writes the index row's `circular_number`, `department` and
+`meant_for` into `extraction_meta.fetch` — only when that key is empty, never on a `reviewed` row — and
+puts a `rules_done` event back to `pending` so the rules run again with the new hints.
+
+**Why.** §4.3 makes the index's *Meant For* the authoritative addressee (0.9) and *Department* a relevance
+hint, but the feed usually wins the race, and "known item → skip" would have thrown the metadata away. Write
+once keeps it idempotent: a second index run changes nothing. Re-running the rules is safe (§13.4-8).
+
+### 2026-11-29 IST — D-093 · impl · Feeds are parsed with lxml, not `feedparser`, and zone-less dates are IST
+
+**What.** `fetch/rss.py` reads RSS and Atom with lxml (entities unresolved, no network). A feed date with no
+zone is read as Asia/Kolkata; SEBI's `23 Sep, 2026 +0530` (not RFC 822) has its own parser.
+
+**Why.** `feedparser` parses a zone-less `pubDate` as UTC, and RBI publishes IST wall-clock times with no zone
+(`Wed, 23 Sep 2026 16:55:00`), so every RBI document would be 5½ hours early; it also sanitises the HTML in
+`<description>`, which for RBI is the circular (§13.4-10). `feedparser` stays a declared dependency.
+
+### 2026-11-29 IST — D-094 · impl · Every download is spooled; the parse runner deletes what retention forbids
+
+**What.** The fetch driver writes every document to `DATA_DIR/raw/<hh>/<sha256>.<ext>` and records the
+relative `storage_path`. The parse runner reads it back and then applies the source's retention: `full`
+keeps text and file; `excerpt` stores ≤ 300 characters in `raw_documents.text` *and* `events.excerpt`,
+deletes the file and clears `storage_path`; `metadata` stores nothing. The full text of the last two is
+returned in memory (`ParseResult.transient_texts`) and handed to the rules stage of the same tick.
+`parsed` is recorded by `text_method ≠ 'none'`, so a `metadata` document (no text) is not re-parsed.
+
+**Why.** §13.4-5 says retention is enforced in `parse/runner.py`; for the runner to enforce anything the
+bytes must exist when it runs, and §4.1 says the driver writes them "only when `retention='full'`", which
+would leave the parse stage nothing to read for an excerpt source. Spooling then purging satisfies both and
+`test_parse_stage.py::test_excerpt_retention_never_keeps_a_body_or_a_path` proves the end state. **Known
+limit:** if the rules stage runs in a *later* tick than the parse of an excerpt source, it sees only the
+300-character excerpt; Phase 4 (the first excerpt source) must run both in one tick, which `pipeline.tick`
+already does. A `rules` run with no in-memory text for such a document degrades rather than fails.
+
+### 2026-11-29 IST — D-095 · impl · Only listing failures trip the breaker; its state persists in `sources.config`
+
+**What.** The driver loads `consecutive_failures` and `degraded_until` from `sources.config` before a run,
+hands them to the `PoliteClient`, and writes them back after (`repo/sources.save_breaker`). Only the
+*listing* request carries `source_key`, so only its failures count; a document download failure makes the
+run `partial` (or `error` if nothing was ingested) but does not move the breaker. An open breaker means no
+request and no `fetch_runs` row. `consecutive_failures` joins `degraded_until` in the keys `sources sync`
+preserves.
+
+**Why.** D-042 said the driver would persist the breaker, and D-066 protects `degraded_until` from a sync;
+but a CLI invocation is a fresh process, so an in-memory failure count never reaches 5 unless it is stored
+too. Counting document failures would let five 404 PDFs take a whole regulator offline for six hours, which
+§2.5 does not intend ("a source fetch failure"). The `alerts` row §4.2 asks for waits for Phase 5's
+`health/alerts.py`; until then the open breaker is a structured log line and `/sources` shows the last error.
+
+### 2026-11-29 IST — D-096 · impl · A run ingests at most 50 new documents
+
+**What.** `config.max_new_per_run` (default 50) caps one run; the remainder is taken by the next run.
+
+**Why.** NFR-4 politeness: a first run against the circular index or SEBI's feed would otherwise download
+every item at 5 s spacing in one job. Backfill (Phase 5) raises it per source. Not in §4.1.
+
+### 2026-11-29 IST — D-097 · impl · Re-key on `extract-rules`, merge on conflict by deleting the newer duplicate
+
+**What.** The rules stage sets `dedup_key = "{issuer}:{canonical reference}"` for regulator fact events. If
+another event already holds that key or `(issuer, reference_number)`, the **older** survives (a `reviewed`
+row always does) and the other is deleted; the survivor records the loser's URL in
+`extraction_meta.duplicate_urls`. The loser's `raw_documents` row stays, so `raw_documents.url` still
+makes the driver skip that URL.
+
+**Why.** The task and §5.0 say re-key; finding F050 argues for keeping the URL key permanently. Re-keying
+was the instruction, so it is done, with F050/F051's corrections applied: the collision happens at the
+re-key (not at insert, where the reference is NULL), "links the newer raw document" is dropped because
+`events.raw_document_id` is a scalar, and the loser is *removed* rather than marked `skipped` because a
+skipped duplicate would still appear in the UI's change log. Re-running creates nothing: `pending` events
+are the only input and a merged pair leaves one `rules_done` row.
+
+### 2026-11-29 IST — D-098 · impl · Reference grammar: what was changed from §5.1 and why
+
+**What.** `extract/rules/refs.py` follows §5.1 with these changes, each with tests: (a) RBI top-level keeps
+its department — `RBI/FED/2015-16/1`, `RBI/DPSS/2015-16/1` and `RBI/2015-16/1` are three keys (F048; the
+2026 fixture has `RBI/DOR/2026-27/472`). (b) SEBI keeps the form it was written in; §5.1 step 4's "insert
+`/P/`" would turn `…/P/CIR/2023/131` into `…/P/CIR/P/2023/131`, and SEBI uses both `…/P/CIR/<y>/<n>` and
+`…/CIR/P/<y>/<n>`; the path is matched lazily so the `/P` before `CIR` stays in the path. (c) `\#` is
+escaped in `NPCI_REF`, because under `re.VERBOSE` a bare `*99#` starts a comment. (d) Every match in the
+header region is the document's own identity — the top-level reference becomes `reference_number`, the
+rest `reference_aliases` — and only later matches are citations (F046). (e) An RBI press release states its
+number in the *footer* (`Press Release: 2026-2027/1174`, seen in all ten fixture items), so for
+`doc_kind=press_release` only the last footer match not followed by `dated …` is its own. (f) An NPCI
+citation with no FY stays in the short form and numbers lose leading zeros (F047). (g) A candidate whose FY
+pair is impossible (`2025-30`) or beyond the current FY + 1 is rejected (§5.1 step 6). (h) RBI_PR accepts a
+two-digit second year (`2026-27/1106`), which RBI uses in citations.
+
+**Why.** Each is either a finding's recommendation or a defect that the fixture run or the table-driven
+tests exposed. The own-reference result on the ten fixture circulars and ten press releases is 20 of 20.
+
+### 2026-11-29 IST — D-099 · impl · Effective dates: two-phase classification, and three guards
+
+**What.** `extract/rules/dates.py` collects every rule 1–4 match before classifying (F039): ≥ 2 distinct
+dates or a phased phrase → `phased` at 0.60, otherwise the highest-priority single match wins. Beyond §5.2:
+(a) the relative phrase is blanked before rule 1 searches, because "within three months **from the date of
+this circular**" contains rule 1's own pattern and would have been read as *immediate*; (b) the numeric date
+alternative refuses to match inside a reference number (`DOR.AML.REC.223/14.01.005/2026-27` has date-shaped
+runs, and one became a `published_at` of year 2000 during testing); (c) reference numbers are blanked
+before the header is searched for a date.
+
+**Why.** (a)–(c) were bugs found by the tests, not by reading the spec. The 730 d / 1825 d window is
+applied as §5.2 says, so an out-of-window date (a 2019 date in a 2026 circular) is `unknown`, not wrong.
+
+### 2026-11-29 IST — D-100 · impl · Applies-to: two fallbacks the spec does not have, and three YAML aliases
+
+**What.** (a) RBI's 2025-26 *Directions* have no `To,` line — the feed text is
+`reference / department / date / addressee / Madam-Sir` — so when there is no `To,` block the addressee is
+the lines between the last date or reference line and the salutation (rejected if any line ends in a full
+stop, which makes it prose). (b) When there is still no block, the parenthesis of
+`Reserve Bank of India (Payments Banks - …) … Directions` is the addressee, at 0.80. (c) A product name after
+"All Members" (`Unified Payment Interface`) is context for the NPCI default, not a second addressee. (d)
+`config/entity_types.yaml` gained `category-i authorised dealer banks`, `category-i authorised dealers` (AD_BANK)
+and `rural co-operative banks` (STCB_DCCB); the code count is unchanged at 51. The `pg_trgm` step is a callback
+the runner backs with `entity_types.trigram_code` (F052/F054: rules stay pure, SQL stays in the repo).
+
+**Why.** Without (a)+(b), 13 of 22 fixture-derived RBI circulars had an `applies_to`; with them, 20 of 22
+(91 %), against the Phase 1 target of 90 % — the two left are *All Eligible Market Participants* and *All
+India Financial Institutions*, which are not in the §4.6 vocabulary and honestly stay unmapped. §4.6 says to
+extend aliases as phrases appear; adding a new entity type would change the Phase 0 sync counts, so it was
+not done.
+
+### 2026-11-29 IST — D-101 · impl · Relevance: compilation, clamping, the SEBI gate
+
+**What.** Terms compile as `(?<!\w)term(?!\w)` with each guard only on a side that is a word character
+(F061), each distinct term counts once, and one clamp is applied after the sum (F062). A SEBI item that
+misses `sebi_gate` has its scores capped at 0.20 and verticals `other`. `undecided` is any vertical score in
+[0.25, 0.55] (F058), stored in `extraction_meta.verticals` for Phase 2. The department string is scanned like
+any other text, so "Department of Payment and Settlement Systems" scores 0.4 from its own words *plus* the
+0.5 hint.
+
+**Why.** Findings F058/F061/F062 give the rules; the cap is ours — §5.5 says SEBI items "need a hit to leave
+`other`" without saying what happens to the score, and a high score with vertical `other` would still reach
+the digest's relevance filter. The double count of the department name is §4.8 applied literally ("over
+title + first 4,000 chars + meant_for/department"); it is documented in a test rather than silently fixed.
+
+### 2026-11-29 IST — D-102 · impl · Change type: default 0.30, title before master-document, three cues are weak
+
+**What.** No cue → `new` at 0.30 (F049). A title cue (0.80) is checked first, then a master direction/
+circular is `new` at 0.80, then body cues (0.60). `modifier_without_target` is raised by the rules runner
+for any amendment/extension/withdrawal/clarification with no citation.
+
+**Why.** §5.4 lists the master-document rule as row 5 but a "Master Direction – Amendment Directions" title is
+an amendment, and a master direction's body says "revised" constantly. Known weak spot, left as the spec has
+it: `repeal`/`rescind` anywhere in the first 1,500 characters makes a *new* Directions document a
+`withdrawal` at 0.60 (seen on `RBI/DOR/2026-27/472`); Phase 2's merge lets the LLM override a 0.60.
+
+### 2026-11-29 IST — D-103 · impl · The rules stage sets `needs_review` with a named reason
+
+**What.** `needs_review=true` with `review_reason` of `effective_date_unknown` (an addressed fact document
+whose date rules found nothing — §5.2 rule 7), `modifier_without_target` (§5.4) and `no_addressee_block`
+(F059, regulator documents only). Several reasons are joined with `;`. Press releases are never flagged for
+the first or third.
+
+**Why.** The Phase 0 UI's "no date" pane is `needs_review ∧ effective_date IS NULL ∧ kind='unknown'`, so
+without this it would be empty until Phase 2. The design says the LLM "also null" sets the flag; until the
+LLM exists the rules cannot know whether it would have found one, so they raise it and Phase 2 clears it.
+On the fixtures this flags about a third of circulars; that is the honest size of the gap, not noise.
+
+### 2026-11-29 IST — D-104 · impl · A fetch-time `published_at` is revised once the header can be read
+
+**What.** The driver fills a missing date with the fetch time at `published_at_confidence = 0.3` (F043); the
+rules stage, only while that confidence is below 1.0, takes the first date in the header (reference numbers
+blanked) and writes it at 0.8, with the old value in `extraction_meta.published_at.alt`.
+
+**Why.** F043: the stub needs a date at insert time and the document cannot be read until parse. The draft
+rows before the first date header on RBI's drafts page are the live case.
+
+### 2026-11-29 IST — D-105 · impl · Citations: thresholds in `config/linking.yaml`, a watermark, and a strict fuzzy rule
+
+**What.** `config/linking.yaml` is created now with the `citations` block (F055); it is loaded by
+`config_loader.load_linking()` and falls back to the §6.1 numbers if absent. A `cites` edge is 0.95 on an
+exact alias; a fuzzy one needs `pg_trgm` ≥ 0.9 **and** a cited date within ±3 days of the target's IST
+publication date (0.85), and *without a cited date no fuzzy match is made*. A modifier gets its typed edge
+to the most recent cited document of the **same issuer**. The incremental stage keeps
+`pipeline_state['link.watermark'].citations` and reads every resolvable event changed since — including one
+with no citations, because it may be the cited document that resolves someone else's pending reference.
+`link resolve-pending` ignores the watermark.
+
+**Why.** §6.1 states the fuzzy rule as an AND; reading it as "date optional" would let a one-character OCR
+error link to the wrong circular. The watermark means the stage reads each event once; the unique
+constraints make a replay harmless, and a test deletes the watermark to prove it. `pending_references` rows
+are written, resolved and counted; `report-missing` (Phase 5) is not built.
+
+### 2026-11-29 IST — D-106 · impl · API: envelope, 400s, `q` as a filter, search is FTS-only
+
+**What.** `api/errors.py` installs the §7 envelope (`code`, `message`, `details`) for `/api/*`, maps
+FastAPI's 422 to **400** (`invalid_parameter`), and leaves the HTML error pages alone. `q` on `/events` is
+a plain full-text/reference filter that keeps date order (F037). `/search` is FTS only, ranked by
+`ts_rank_cd`, and reports the full-text half of the RRF score, `1/(60+rank)`, with `matched: "fts"`. `since`/
+`until` are IST calendar days converted to half-open UTC intervals by `ist.py` (F053). Unlike the UI's
+default view, the API has no implicit exclusion of `other`.
+
+**Why.** §7 says "400 invalid filter value" and "Errors: 404"; FastAPI's defaults are 422 and
+`{"detail": …}`. Reporting `1/(60+rank)` now means Phase 3 adds the vector half to the same field instead
+of changing its meaning. Threads, digests, sources, stats and the write endpoints are not in Phase 1.
+
+### 2026-11-29 IST — D-107 · impl · Feature switches live in one `pipeline_state` row
+
+**What.** `features.py` holds a registry (`key`, `label`, `description`, `default`) and
+`is_enabled(session, key)`; the state is `pipeline_state['features'] = {key: bool}` holding only the
+switches somebody flipped, merged with jsonb `||` so two flips never overwrite each other. Four switches
+exist: `fetch`, `parse`, `extract_rules`, `link_citations`. Each stage function checks its own switch and,
+when off, logs `<stage>.skipped` and returns a report with `skipped=True`; `pipeline tick` prints
+`<stage>: skipped (switched off)`. CLI: `features list | enable <key> | disable <key>` (unknown key: exit 2).
+
+**Why.** The owner asked for per-capability switches with no schema change. Storing only overrides means a
+new feature added in a later phase is on by default without a migration. Sources keep their own `enabled`
+flag, and `fetch <key>` refuses a disabled source by name, so the BSE terms-of-use block (V8) cannot be
+bypassed from the command line.
+
+### 2026-11-29 IST — D-108 · impl · The tick isolates stages and only writes its heartbeat if all of them finished
+
+**What.** `pipeline.tick()` runs parse → rules → citations, each in its own transaction. A stage that raises
+is recorded in the report and the stages after it still run; `pipeline.tick` in `pipeline_state` (what
+`/health` reads) is written only if no stage raised. The CLI exits 1 on a failed tick.
+
+**Why.** The stages are independent functions of database state (§2.2), so one crash should not freeze the
+others; but a heartbeat written after a crash would make `/health` report a pipeline that is not working.
+
+### 2026-11-29 IST — D-109 · impl · The scheduler runs on one worker thread, and a CronTrigger needs its zone passed
+
+**What.** Jobs: one `fetch:<key>` per enabled RBI/SEBI source with an adapter, on
+`OrTrigger(30-minute 08:00–21:30, hourly otherwise)`, plus `pipeline.tick` every `PIPELINE_TICK_MINUTES`.
+The executor is a single-thread pool and the process shares one `PoliteClient`.
+
+**Why.** `PoliteClient` is not thread-safe and its per-host spacing only holds if one client issues requests
+one after another; APScheduler's default pool would have fired the four RBI jobs at the same minute in
+parallel. **A defect this found:** APScheduler applies the scheduler's timezone only to triggers given as
+*strings*; a `CronTrigger` instance resolves its own zone at construction and silently uses the machine's
+(this machine is Asia/Tokyo), so a UTC container would fetch RBI 5½ hours off its hours. `fetch_trigger()`
+now passes the zone explicitly and a test sets `TZ=America/Los_Angeles` to prove it.
+
+### 2026-11-29 IST — D-110 · test · What is synthetic in the integration tests, and what "no new rows" means
+
+**What.** The end-to-end test uses the saved live responses for the five *listings* and generates, in the
+test, everything the fixtures do not hold: landing pages for index-only circulars, the draft PDFs (made with
+PyMuPDF), and SEBI's landing pages. They are served from `httpx.MockTransport`; nothing touches a network.
+"A second run creates zero new rows" is asserted over `events`, `raw_documents`, `event_links`,
+`reference_aliases` and `pending_references`; `fetch_runs` is the run log and grows by exactly one row per
+source per run, which the test also asserts.
+
+**Why.** The selectors for those unfixtured pages are VERIFY items (V5, V6) that tonight's no-network rule
+forbids resolving, so the tests must not pretend to know them. The synthetic pages deliberately cite
+`RBI/2026-2027/269` and a press release we do not hold, which gives the Phase 1 DoD's "`cites` edges for ≥ 1
+real cross-reference" (F055) a resolved and a pending case — the fixtures themselves contain no two
+documents that cite each other.
+
+### 2026-11-29 IST — D-111 · test · Four new invariant checks
+
+**What.** `test_invariants.py` now also fails if: anything other than `parse/pdf.py` imports `pymupdf`/`fitz`
+(and `pdf.py` must use `pymupdf`); an adapter imports the repo, the engine, `httpx`, a PDF library, the LLM
+or opens a file; anything other than `parse/runner.py` calls `storage.delete`; or any module outside the
+rules runner, the fetch driver/base and `db/` assigns `reference_number`, `reference_aliases`, `dedup_key`
+or `content_hash` (checked on the AST, so reading them in the API does not trip it).
+
+**Why.** §13.4-2, -4, -5 and the owner's PDF rule were conventions; a grep in review only catches them when
+someone remembers to grep.
+
+### 2026-11-29 IST — D-112 · impl · Language: seeded, Hindi-only drop, and the rest recorded
+
+**What.** `parse/language.py` seeds `langdetect` at import (F070) and checks the Devanagari share first
+(≥ 30 % of letters → `hi`). Only `hi` is dropped (events become `skipped`, `review_reason='non_english:hi'`,
+the raw document is kept); another detected language is recorded in `raw_documents.language` and kept.
+Text under 40 letters is not classified.
+
+**Why.** §4.3 says "drops Hindi"; a false "not English" on a table-heavy English page would silently discard
+a real regulation, and langdetect is unreliable on short or numeric text. The Hindi twins that exist are
+exactly what the script check catches, and `skip_url_patterns` (`/hi/`, `/hindi/`) already stops most of them
+before download.

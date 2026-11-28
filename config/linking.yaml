@@ -1,0 +1,8 @@
+# Linking thresholds (§6.1). Phase 1 uses only the citation block; Phase 3 adds pairing, similarity and
+# thread thresholds here (finding F055: the file arrives with the first stage that needs it, so the
+# numbers are tunable without a code change from day one).
+citations:
+  exact_confidence: 0.95          # reference_aliases exact match
+  trigram_confidence: 0.85        # pg_trgm >= trigram_min_similarity AND cited date within tolerance
+  trigram_min_similarity: 0.90
+  cited_date_tolerance_days: 3

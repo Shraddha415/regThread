@@ -113,3 +113,55 @@ def test_the_allowlist_itself_still_matches_the_tree() -> None:
     assert "extract/llm/client.py" in existing
     assert "extract/llm/caps.py" in existing
     assert {"db/repo/sources.py", "db/repo/companies.py", "db/repo/entity_types.py"} <= existing
+
+
+# --------------------------------------------------------------------------- Phase 1 additions
+def test_only_parse_pdf_opens_a_pdf() -> None:
+    """Owner's rule: PDF text extraction lives only in `parse/pdf.py`, and uses `import pymupdf` (not `fitz`)."""
+    for path in python_files():
+        roots = imported_roots(path)
+        if relative(path) == "parse/pdf.py":
+            assert "pymupdf" in roots and "fitz" not in roots
+        else:
+            assert not roots & {"pymupdf", "fitz"}, f"{relative(path)} imports a PDF library"
+
+
+def test_adapters_do_no_io_of_their_own() -> None:
+    """§13.4-2: adapters reach the network only through the PoliteClient they are handed, and never the DB,
+    a PDF or the LLM."""
+    forbidden = {"sqlalchemy", "httpx", "requests", "urllib3", "pymupdf", "fitz", "litellm", "socket"}
+    adapters = [p for p in python_files() if relative(p).startswith("fetch/adapters/")]
+    assert {relative(p) for p in adapters} >= {"fetch/adapters/rbi.py", "fetch/adapters/sebi.py"}
+    for path in adapters:
+        assert not imported_roots(path) & forbidden, relative(path)
+        source = path.read_text(encoding="utf-8")
+        # the enums in `db.models` are vocabulary, not database access; the repo layer and the engine are
+        assert "regthreads.db.repo" not in source and "regthreads.db.engine" not in source, relative(path)
+        assert "open(" not in source and "Session" not in source, relative(path)
+
+
+def test_only_the_parse_runner_deletes_spooled_bytes() -> None:
+    """§13.4-5 is enforced in `parse/runner.py`; nothing else may remove (or decide to keep) a body."""
+    callers = [relative(p) for p in python_files() if "storage.delete" in p.read_text(encoding="utf-8")]
+    assert callers == ["parse/runner.py"]
+
+
+def test_identity_fields_are_written_only_by_rules_and_the_driver() -> None:
+    """§13.4-4: `reference_number`, `reference_aliases`, `dedup_key` and `content_hash` are assigned by the rules
+    runner and the fetch driver (and the repo functions they call) - never by the API, the LLM or the UI."""
+    fields = {"reference_number", "reference_aliases", "dedup_key", "content_hash"}
+    writers = {"extract/rules/runner.py", "fetch/base.py", "fetch/driver.py"}
+    for path in python_files():
+        if relative(path) in writers or relative(path).startswith("db/"):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign):
+                targets = [t.attr for t in node.targets if isinstance(t, ast.Attribute)]
+                assert not fields & set(targets), f"{relative(path)} assigns an identity field (§13.4-4)"
+            if isinstance(node, ast.Call):
+                callee = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+                if callee in {"Event", "values", "update"}:
+                    assert not fields & {k.arg for k in node.keywords if k.arg}, (
+                        f"{relative(path)} writes an identity field (§13.4-4)"
+                    )

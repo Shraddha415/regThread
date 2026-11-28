@@ -160,6 +160,29 @@ class KeywordsFile(_Strict):
     editorial_gate: Gate
 
 
+# --------------------------------------------------------------------------- linking.yaml (§6.1)
+class CitationThresholds(_Strict):
+    exact_confidence: float = Field(default=0.95, ge=0, le=1)
+    trigram_confidence: float = Field(default=0.85, ge=0, le=1)
+    trigram_min_similarity: float = Field(default=0.90, ge=0, le=1)
+    cited_date_tolerance_days: int = Field(default=3, ge=0)
+
+
+class LinkingFile(_Strict):
+    citations: CitationThresholds = Field(default_factory=CitationThresholds)
+
+
+def load_linking(config_dir: Path | None = None) -> LinkingFile:
+    """`config/linking.yaml`, or the §6.1 defaults when the file is absent (a fresh checkout still works)."""
+    path = (config_dir or DEFAULT_CONFIG_DIR) / "linking.yaml"
+    if not path.is_file():
+        return LinkingFile()
+    try:
+        return LinkingFile(**(_read(path) or {}))
+    except Exception as exc:
+        raise ConfigError(f"invalid configuration in {path}: {exc}") from exc
+
+
 # --------------------------------------------------------------------------- bundle
 class ConfigBundle(_Strict):
     sources: list[SourceConfig]

@@ -1,8 +1,8 @@
 """FastAPI application factory (§7, §9).
 
-Phase 0 ships only `GET /health`, which is what the Phase 0 Definition of Done measures
-(*"`docker compose up` → /health 200"*). The `/api/v1/*` routers and the Jinja pages arrive with their
-phases.
+`GET /health` is what the Phase 0 Definition of Done measures (*"`docker compose up` → /health 200"*).
+`/api/v1/*` (`api/v1.py`) and the Jinja pages (`api/pages.py`) are mounted below; the §7 error envelope
+is installed by `api/errors.py`.
 """
 
 from __future__ import annotations
@@ -77,7 +77,10 @@ def create_app() -> FastAPI:
         return JSONResponse(status_code=status, content=body)
 
     # §7 UI pages. Imported here so `/health` keeps working if a template is broken at import time.
-    from regthreads.api import pages
+    from regthreads.api import errors, pages, v1
+
+    errors.install(app)
+    app.include_router(v1.router)
 
     app.mount("/static", StaticFiles(directory=pages.HERE / "static"), name="static")
     app.include_router(pages.router)
@@ -90,7 +93,7 @@ def create_app() -> FastAPI:
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException) -> Response:
         if request.url.path.startswith("/api/"):
-            return JSONResponse(status_code=exc.status_code, content={"error": {"message": exc.detail}})
+            return errors.envelope(exc.status_code, errors.default_code(exc.status_code), str(exc.detail))
         title = "Page not found" if exc.status_code == 404 else "That request did not work"
         detail = "There is nothing at this address." if exc.detail == "Not Found" else str(exc.detail)
         return _error_page(request, exc.status_code, title, detail)

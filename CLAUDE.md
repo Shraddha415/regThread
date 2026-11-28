@@ -49,7 +49,11 @@ uv run regthreads sources sync                # config/*.yaml → DB
 uv run regthreads sources probe --all         # resolve VERIFY items, save fixtures
 uv run regthreads llm probe [--model X]       # one structured call via LiteLLM: auth, JSON mode, cost source, region
 uv run regthreads fetch <source_key>          # one source, one run
-uv run regthreads pipeline tick               # parse → rules → llm → embed → link → thread
+uv run regthreads parse                       # raw documents → text (retention applied here)
+uv run regthreads extract rules               # §5.1–§5.5 rules over pending events
+uv run regthreads pipeline tick               # parse → rules → citations (llm → embed → link → thread follow)
+uv run regthreads link resolve-pending        # retry unresolved citations (§6.2)
+uv run regthreads features list|enable|disable <key>   # per-stage on/off switches (features.py)
 uv run regthreads extract llm --limit 5 --dry-run   # show prompt + estimated cost, no call
 uv run regthreads threads rebuild             # recompute threads from strong edges
 uv run regthreads digest --dry-run            # print today's digest Markdown
@@ -81,29 +85,46 @@ data/              raw documents (gitignored)
 
 ## Current phase
 
-**Phase 0 — Foundation and source probe** (§12). Every task that can be done without an owner-supplied
-input is done and verified; two Definition-of-Done items are gated on the owner.
+**Phase 1 — RBI + SEBI ingestion, parsing, rules** (§12). Built and tested **offline only**: the Phase 1
+Definition of Done is *not* met, because its measurements need a live run and nothing was fetched.
 
-Done and checked end to end:
+Built, with tests (`decision.md` D-090 … D-112):
 
-- `docker compose up` → `/health` **200** `{"status":"ok","db":"ok","last_pipeline_tick":null}`
-- `db upgrade` → the §3 schema, 21 tables / 15 enums / 59 indexes; `downgrade base` → `upgrade head`
-  reproduces it exactly and a second `upgrade` is a no-op
-- `sources sync` → 21 sources (16 enabled), 19 companies, 51 entity types; second run inserts nothing
-- `PoliteClient` (§4.2) and `sources probe` built, with offline tests
-- `extract/llm/{client,caps}.py` and `llm probe` built, with offline tests
-- UI pages (`/`, `/events/{id}`, `/threads/{id}`, `/sources`) built ahead of the pipeline against
-  `scripts/dev_seed.py` sample data, as §12 allows; read `DESIGN.md` before adding a page. `/digests`,
-  `/review` and `/api/v1/*` are not built — see `decision.md` D-082
-- Appendix A: **V13** and **V14** PASS, **V12** partial (library facts resolved; model id and region
-  need credentials), **V8** researched with a recommendation — see `docs/source-notes.md`
+- `fetch/{base,driver,rss,storage,service}.py` and adapters for `rbi_notifications`, `rbi_press_releases`,
+  `rbi_circular_index`, `rbi_drafts`, `sebi_rss`; breaker state persisted in `sources.config` (D-095)
+- `parse/{html,pdf,language,ocr,runner}.py`; retention enforced in the runner and proved by a test (§13.4-5);
+  OCR is an interface with a no-op default (Phase 2)
+- `extract/rules/{refs,dates,applies_to,change_type,relevance,runner}.py`; per-field provenance in
+  `extraction_meta`; `dedup_key` re-keyed to the reference form and merged on conflict (D-097)
+- `link/citations.py` + `config/linking.yaml`: `cites` edges, typed edges, `pending_references`, `link resolve-pending`
+- `/api/v1/events`, `/events/{id}`, `/events/{id}/text`, `/search` (full-text only) with cursor pagination
+- `pipeline.py` (`tick`), `scheduler.py` (RBI/SEBI jobs + tick), CLI `fetch|parse|extract rules|pipeline tick|link resolve-pending`
+- `features.py` — the owner's feature switches, state in `pipeline_state['features']`; every stage checks its own
+- an integration test runs the saved listings through fetch (MockTransport) → parse → rules → citations twice
+  and asserts the second run creates no rows in `events`, `raw_documents`, `event_links`, `reference_aliases`
+  or `pending_references`
 
-Blocked on the owner:
+**Not done / still unverified (do not start Phase 2 until these are resolved):**
 
-- `CONTACT_EMAIL` — `sources probe --all` refuses to run without a real address (NFR-4), which gates
-  V1–V7, V10, V11 and the RBI/SEBI/NPCI fixtures
-- Vertex AI service-account key, `VERTEXAI_PROJECT`, region and the enabled model — gates `llm probe`,
-  V12's model half and V16
-- the BSE Terms-of-Use ruling (A-4 / V8); `bse_announcements` ships `enabled: false` meanwhile
+- Nothing was fetched live. The DoD's "last 30 days of RBI + SEBI ingested", "`reference_number` for ≥ 95 %
+  of circulars" and "`applies_to` for ≥ 90 %" are measured only on the saved fixtures (20/20 and 20/22 there).
+- **V5** (RBI landing page → PDF selectors) and **V6** (SEBI landing-page body selector, PDF link) are still
+  open; the tests serve synthetic landing pages. `pdf_url` is not captured for SEBI.
+- The circular index has no pagination (ASP.NET postback); only page 1 is read until Phase 5's backfill.
+- `alerts` rows (circuit open, parse failure) wait for Phase 5's `health/alerts.py`; the events are logged.
+- `/api/v1/threads`, `/digests`, `/sources`, `/stats`, the write endpoints and vector search are later phases.
 
-Do not start Phase 1 until the first two are resolved and the DoD is met.
+Phase 0 results that still hold: `/health` 200; `db upgrade` → 21 tables / 15 enums / 59 indexes and
+`downgrade base` → `upgrade head` round-trips; `sources sync` → 21 sources (16 enabled), 19 companies, 51 entity
+types, idempotent; `PoliteClient` + `sources probe` + `extract/llm/{client,caps}.py` + `llm probe` built; UI pages
+(`/`, `/events/{id}`, `/threads/{id}`, `/sources`) built against `scripts/dev_seed.py` data (read `DESIGN.md`
+before adding a page); Appendix A V13/V14 PASS, V12 partial, V8 researched (`docs/source-notes.md`).
+
+Blocked on the owner (unchanged from Phase 0):
+
+- `CONTACT_EMAIL` — `sources probe --all` and every live fetch refuse to run without a real address (NFR-4)
+- Vertex AI / model credentials — gates `llm probe`, V12's model half and V16, and so Phase 2's LLM stage
+- the BSE Terms-of-Use ruling (A-4 / V8); `bse_announcements` ships `enabled: false`, and `fetch` refuses it by name
+
+First live steps, in order: `sources sync` → `sources probe rbi_notifications` (resolves V5 from a landing
+page) → `fetch rbi_notifications` → `pipeline tick` → open `/`.

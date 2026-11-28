@@ -1,7 +1,8 @@
 """Read queries over `events` for the UI (§7).
 
-Only reads live here so far: the write side (`insert_stub`, `rekey_dedup`) arrives with the fetch
-driver in Phase 1.
+Reads only. The write side lives with the stage that owns it: the fetch stub in `repo/fetch.py`, the
+rules result and the re-key in `repo/extraction.py`. The second half of this module is the JSON API's
+query set (§7).
 """
 
 from __future__ import annotations
@@ -13,7 +14,19 @@ from dataclasses import dataclass
 from sqlalchemy import ColumnElement, and_, false, func, literal, not_, or_, select, tuple_
 from sqlalchemy.orm import Session, aliased
 
-from regthreads.db.models import EffectiveDateKind, Event, ExtractionStatus, Thread, Vertical
+from regthreads.db.models import (
+    Company,
+    EffectiveDateKind,
+    Event,
+    EventCompany,
+    EventLink,
+    ExtractionStatus,
+    RawDocument,
+    RetentionPolicy,
+    Source,
+    Thread,
+    Vertical,
+)
 
 
 @dataclass(frozen=True)
@@ -167,3 +180,146 @@ def backlog(session: Session) -> Backlog:
         ).select_from(Event)
     ).one()
     return Backlog(total=total, awaiting_summary=awaiting, needs_review=review)
+
+
+# ===========================================================================  JSON API (§7)
+@dataclass(frozen=True)
+class ApiFilter:
+    """`GET /api/v1/events` filters. Unlike :class:`EventFilter` there is no default view: the API returns
+    what was asked for, `other` included."""
+
+    since: dt.datetime | None = None  # inclusive, UTC instant (the IST day start, see ist.py)
+    until: dt.datetime | None = None  # exclusive, UTC instant (the IST day end)
+    issuers: tuple[str, ...] = ()
+    source_types: tuple[str, ...] = ()
+    verticals: tuple[str, ...] = ()
+    change_types: tuple[str, ...] = ()
+    doc_kinds: tuple[str, ...] = ()
+    #: One entry per requested code: the code plus its ancestors (§4.7), as in :class:`EventFilter`.
+    applies: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    thread_id: uuid.UUID | None = None
+    min_relevance: float = 0.0
+    effective_from: dt.date | None = None
+    effective_to: dt.date | None = None
+    needs_review: bool | None = None
+    q: str = ""
+
+
+def _api_conditions(f: ApiFilter) -> list[ColumnElement[bool]]:
+    c: list[ColumnElement[bool]] = []
+    if f.since is not None:
+        c.append(Event.published_at >= f.since)
+    if f.until is not None:
+        c.append(Event.published_at < f.until)
+    if f.issuers:
+        c.append(Event.issuer.in_(f.issuers))
+    if f.source_types:
+        c.append(Event.source_type.in_(f.source_types))
+    if f.verticals:
+        c.append(Event.verticals.overlap([Vertical(v) for v in f.verticals]))
+    if f.change_types:
+        c.append(Event.change_type.in_(f.change_types))
+    if f.doc_kinds:
+        c.append(Event.doc_kind.in_(f.doc_kinds))
+    if f.applies:
+        c.append(
+            or_(
+                *(
+                    and_(Event.applies_to.overlap(list(cover)), not_(Event.applies_to_exclusions.contains([code])))
+                    for code, cover in f.applies
+                )
+            )
+        )
+    if f.thread_id is not None:
+        c.append(Event.thread_id == f.thread_id)
+    if f.min_relevance > 0:
+        c.append(Event.relevance_score >= f.min_relevance)
+    if f.effective_from is not None:
+        c.append(Event.effective_date >= f.effective_from)
+    if f.effective_to is not None:
+        c.append(Event.effective_date <= f.effective_to)
+    if f.needs_review is not None:
+        c.append(Event.needs_review.is_(f.needs_review))
+    if f.q:
+        # F037: on /events `q` is a plain full-text filter that keeps the date order and the date cursor.
+        c.append(
+            or_(
+                Event.search_tsv.bool_op("@@")(func.websearch_to_tsquery("english", f.q)),
+                Event.reference_number.icontains(f.q, autoescape=True),
+            )
+        )
+    return c
+
+
+def api_list(
+    session: Session, f: ApiFilter, *, before: tuple[dt.datetime, uuid.UUID] | None, limit: int
+) -> list[Event]:
+    """Cursor-paginated on ``(published_at DESC, id DESC)`` (§7, F040)."""
+    stmt = select(Event).where(*_api_conditions(f))
+    if before is not None:
+        stmt = stmt.where(tuple_(Event.published_at, Event.id) < tuple_(literal(before[0]), literal(before[1])))
+    return list(session.execute(stmt.order_by(Event.published_at.desc(), Event.id.desc()).limit(limit)).scalars())
+
+
+def api_search(
+    session: Session,
+    q: str,
+    *,
+    since: dt.datetime | None,
+    until: dt.datetime | None,
+    verticals: tuple[str, ...],
+    issuers: tuple[str, ...],
+    limit: int,
+) -> list[Event]:
+    """Full-text only (Phase 1): ranked by ``ts_rank_cd`` over the weighted ``search_tsv``, newest first
+    on ties. Phase 3 adds the vector half and RRF fusion (§7)."""
+    query = func.websearch_to_tsquery("english", q)
+    rank = func.ts_rank_cd(Event.search_tsv, query)
+    stmt = select(Event).where(Event.search_tsv.bool_op("@@")(query))
+    f = ApiFilter(since=since, until=until, verticals=verticals, issuers=issuers)
+    stmt = stmt.where(*_api_conditions(f))
+    return list(
+        session.execute(stmt.order_by(rank.desc(), Event.published_at.desc(), Event.id.desc()).limit(limit)).scalars()
+    )
+
+
+def links_for(session: Session, event_id: uuid.UUID) -> list[tuple[str, EventLink, Event]]:
+    """Every edge touching the event, with the event at the other end: ``("out"|"in", link, other)``."""
+    out = session.execute(
+        select(EventLink, Event)
+        .join(Event, Event.id == EventLink.dst_event_id)
+        .where(EventLink.src_event_id == event_id)
+    ).all()
+    inbound = session.execute(
+        select(EventLink, Event)
+        .join(Event, Event.id == EventLink.src_event_id)
+        .where(EventLink.dst_event_id == event_id)
+    ).all()
+    rows = [("out", link, other) for link, other in out] + [("in", link, other) for link, other in inbound]
+    return sorted(rows, key=lambda r: (-r[1].confidence, r[1].id))
+
+
+def companies_for(session: Session, event_id: uuid.UUID) -> list[tuple[Company, EventCompany]]:
+    rows = session.execute(
+        select(Company, EventCompany)
+        .join(EventCompany, EventCompany.company_id == Company.id)
+        .where(EventCompany.event_id == event_id)
+        .order_by(EventCompany.confidence.desc(), Company.key)
+    ).all()
+    return [(c, ec) for c, ec in rows]
+
+
+def thread_brief(session: Session, thread_id: uuid.UUID | None) -> Thread | None:
+    return session.get(Thread, thread_id) if thread_id else None
+
+
+def retention_and_text(session: Session, event_id: uuid.UUID) -> tuple[RetentionPolicy, str | None] | None:
+    """The event's source retention and its raw document's text; ``None`` if the event is unknown."""
+    row = session.execute(
+        select(Source.retention, RawDocument.text)
+        .select_from(Event)
+        .join(Source, Source.id == Event.source_id)
+        .outerjoin(RawDocument, RawDocument.id == Event.raw_document_id)
+        .where(Event.id == event_id)
+    ).first()
+    return (row[0], row[1]) if row else None

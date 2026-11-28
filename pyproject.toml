@@ -95,6 +95,7 @@ warn_return_any = true
 [[tool.mypy.overrides]]
 module = [
   "feedparser.*",
+  "lxml.*",
   "trafilatura.*",
   "litellm.*",
   "fastembed.*",

@@ -27,6 +27,7 @@ from regthreads.db.models import (
     SourceType,
     Vertical,
 )
+from regthreads.ist import to_ist_date
 
 pytestmark = pytest.mark.integration
 
@@ -71,7 +72,7 @@ def docs(db_engine: Engine) -> Iterator[dict[str, uuid.UUID]]:
                 title=TITLE,
                 dedup_key="test:pages:due",
                 reference_number="RBI/2099-00/7001",
-                effective_date=dt.datetime.now(dt.UTC).date() + dt.timedelta(days=3),
+                effective_date=to_ist_date(dt.datetime.now(dt.UTC)) + dt.timedelta(days=3),  # the page counts IST days
                 effective_date_kind=EffectiveDateKind.EXPLICIT,
                 applies_to=["PSO"],
                 verticals=[Vertical.PAYMENTS],
