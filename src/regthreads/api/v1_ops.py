@@ -33,6 +33,7 @@ from regthreads.db.repo import threads as threads_repo
 from regthreads.eval import metrics
 from regthreads.health import staleness
 from regthreads.ist import ist_midnight, to_ist_date
+from regthreads.link import threads as threads_stage
 
 router = APIRouter(prefix="/api/v1", tags=["ops"])
 
@@ -302,6 +303,7 @@ def review_event(event_id: str, body: ReviewIn) -> EventDetail:
         except (ValueError, TypeError) as exc:
             raise ApiError(400, "invalid_parameter", f"A value is not valid: {exc}") from exc
         reviews_repo.apply_review(s, event, body.fields, body.reviewer.strip())
+        threads_stage.recompute_for_event(s, event)  # the thread follows the corrected date or kind
         if body.promote_to_gold:
             reviews_repo.promote_to_gold(s, event, metrics.final_prediction(event), body.reviewer.strip())
         s.flush()

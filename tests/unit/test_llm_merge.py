@@ -218,5 +218,6 @@ def test_a_modifier_that_still_cites_nothing_stays_flagged() -> None:
 def test_every_decision_is_recorded_as_source_confidence_alt() -> None:
     meta = run().meta
     for name in ("references_out", "effective_date", "applies_to", "change_type", "verticals", "summary", "needs_review"):
-        assert set(meta[name]) == {"source", "confidence", "alt"}, name
+        extra = {"scores"} if name == "verticals" else set()  # the rules' own scores ride along (review §5.6)
+        assert set(meta[name]) == {"source", "confidence", "alt"} | extra, name
     assert meta["llm"]["model"] == "test/model" and meta["llm"]["version"] == 1

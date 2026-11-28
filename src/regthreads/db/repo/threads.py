@@ -24,6 +24,7 @@ from regthreads.db.models import (
     Thread,
     ThreadMember,
     ThreadMerge,
+    ThreadStatus,
 )
 
 #: §6.6: edges of these types never make a strong edge.
@@ -237,6 +238,10 @@ def member_count(session: Session, thread_id: uuid.UUID) -> int:
             select(func.count()).select_from(ThreadMember).where(ThreadMember.thread_id == thread_id)
         ).scalar_one()
     )
+
+
+def open_thread_ids(session: Session) -> list[uuid.UUID]:
+    return list(session.execute(select(Thread.id).where(Thread.status == ThreadStatus.OPEN)).scalars())
 
 
 def memberships(session: Session, event_id: uuid.UUID) -> list[ThreadMember]:

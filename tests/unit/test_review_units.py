@@ -141,3 +141,26 @@ def test_the_telegram_sender_sends_plain_text_without_a_parse_mode() -> None:
     )
     sender.send("s", "fetch_error in COMPANY_RESPONSE", "")
     assert bodies == [{"chat_id": "1", "text": "fetch_error in COMPANY_RESPONSE"}]
+
+
+# --------------------------------------------------------------------------- 9. Reddit author in the content
+def test_the_submitted_by_tail_and_any_handle_are_removed_before_excerpt_and_model() -> None:
+    from regthreads.fetch.adapters.feeds import plain_excerpt, strip_author
+
+    real = (
+        '<div class="md"><p>Thanks /u/helpful_guy and u/other for the answer.</p></div> &#32; submitted by &#32; '
+        '<a href="https://www.reddit.com/user/someone"> /u/someone </a> <br/> <span><a href="x">[link]</a></span>'
+        ' &#32; <span><a href="y">[comments]</a></span>'
+    )
+    cleaned = strip_author(real)
+    assert "someone" not in cleaned and "helpful_guy" not in cleaned and "[comments]" not in cleaned
+    assert "submitted" not in plain_excerpt(cleaned) and plain_excerpt(cleaned).startswith("Thanks")
+
+
+# --------------------------------------------------------------------------- 8. re-extraction trusts the rules, not the last model answer
+def test_the_merge_keeps_the_rules_vertical_scores() -> None:
+    from tests.unit.test_llm_merge import run as merge_run
+
+    scores = {"payments": 0.45, "lending": 0.05}
+    merged = merge_run(scores=scores, relevance_score=0.45, verticals=[])
+    assert merged.meta["verticals"]["scores"] == scores  # used to be dropped, so a second pass saw no rule scores

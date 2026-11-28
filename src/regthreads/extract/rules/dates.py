@@ -50,10 +50,11 @@ _EXPLICIT = re.compile(
 _DEADLINE = re.compile(
     rf"(?:on\s+or\s+before|not\s+later\s+than|latest\s+by|no\s+later\s+than|\bby)\s+(?:the\s+)?(?P<d>{DATE})", _FLAGS
 )
-_NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "six": 6, "twelve": 12}
+_NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "nine": 9, "ten": 10, "twelve": 12}
+#: "N months from the date of issue" is as relative as "within N months ...": the lead word is optional (review §5.2).
 _RELATIVE = re.compile(
-    r"within\s+(?P<n>\d+|one|two|three|six|twelve)\s+(?P<unit>days?|weeks?|months?)\s+"
-    r"(?:from|of)\s+the\s+date\s+of\s+(?:this\s+circular|issue|issuance)",
+    r"(?:(?:within|after)\s+)?(?P<n>\d+|" + "|".join(_NUMBER_WORDS) + r")\s+(?P<unit>days?|weeks?|months?)\s+"
+    r"(?:from|of)\s+(?:the\s+date\s+of\s+(?:this\s+circular|issue|issuance)|its\s+(?:issue|issuance))",
     _FLAGS,
 )
 _PHASED = re.compile(r"in\s+a\s+phased\s+manner|\bphase[\s-]*(?:I{1,3}|[1-3])\b", _FLAGS)

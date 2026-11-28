@@ -195,6 +195,7 @@ def merge(
         meta["verticals"] = _field("llm", llm.relevance_score, rules.verticals)
     else:
         meta["verticals"] = _field("rules", rules.relevance_score, llm.verticals)
+    meta["verticals"]["scores"] = dict(rules.scores)  # outlives the merge: a re-extraction needs the rules' scores
 
     # --- LLM-owned fields
     values["summary"] = llm.summary.strip()

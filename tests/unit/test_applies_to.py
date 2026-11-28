@@ -167,3 +167,37 @@ def test_the_title_is_only_a_fallback_and_must_map_to_something() -> None:
     unknown = run("In exercise of powers.", title="Reserve Bank of India (All India Financial Institutions - X) Directions")
     assert (unknown.codes, unknown.confidence, unknown.source) == ([], 0.10, None)
     assert run("In exercise of powers.", title="Some other title").confidence == 0.10
+
+
+# --------------------------------------------------------------------------- review §5.3: exclusions anywhere in a parenthesis
+VOCAB_SFB = Vocab.build(
+    [
+        ("SCB", "Scheduled Commercial Banks", ["scheduled commercial banks"]),
+        ("SFB", "Small Finance Banks", ["small finance banks"]),
+        ("RRB", "Regional Rural Banks", ["regional rural banks", "rrbs"]),
+        ("UCB", "Primary (Urban) Co-operative Banks", ["ucbs", "urban co-operative banks"]),
+        ("NBFC", "Non-Banking Financial Companies", ["nbfcs"]),
+    ]
+)
+
+
+@pytest.mark.parametrize(
+    ("block", "codes", "exclusions"),
+    [
+        ("All Scheduled Commercial Banks (including Small Finance Banks and excluding Regional Rural Banks)",
+         ["SCB", "SFB"], ["RRB"]),  # the reviewer's example
+        ("All Scheduled Commercial Banks (including Small Finance Banks, but excluding Regional Rural Banks)",
+         ["SCB", "SFB"], ["RRB"]),
+        ("All Scheduled Commercial Banks (including Small Finance Banks but except Regional Rural Banks)",
+         ["SCB", "SFB"], ["RRB"]),
+        ("All Scheduled Commercial Banks (other than Regional Rural Banks and UCBs)", ["SCB"], ["RRB", "UCB"]),
+        ("All Scheduled Commercial Banks (excluding Regional Rural Banks)", ["SCB"], ["RRB"]),  # the old, supported form
+        ("All Scheduled Commercial Banks and NBFCs, but excluding Regional Rural Banks", ["SCB", "NBFC"], ["RRB"]),
+        ("All NBFCs, except Urban Co-operative Banks", ["NBFC"], ["UCB"]),
+        ("All Scheduled Commercial Banks (including Small Finance Banks)", ["SCB", "SFB"], []),
+    ],
+)
+def test_an_exclusion_clause_is_found_wherever_it_sits(block: str, codes: list[str], exclusions: list[str]) -> None:
+    result = extract_applies_to(f"To,\n{block}\nDear Sir", VOCAB_SFB)
+    assert result.codes == codes and result.exclusions == exclusions
+    assert not set(result.exclusions) & set(result.codes)  # an excluded entity is never also addressed

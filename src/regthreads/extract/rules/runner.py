@@ -206,11 +206,38 @@ def process(
     ):
         # §5.5: editorial/community items need an editorial_gate hit to be stored at all.
         values.update(extraction_status=ExtractionStatus.SKIPPED, review_reason="editorial_gate")
+        patch["rules_values"] = snapshot(event, values, patch)
         repo.write_rules(session, event.id, values, patch)
         return "done"
     values["extraction_status"] = ExtractionStatus.RULES_DONE
+    patch["rules_values"] = snapshot(event, values, patch)
     repo.write_rules(session, event.id, values, patch)
     return "done"
+
+
+def _plain(value: Any) -> Any:
+    if isinstance(value, (dt.date, dt.datetime)):
+        return value.isoformat()
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    return getattr(value, "value", value)
+
+
+#: The fields the LLM merge compares itself against (`llm.merge.RulesState`).
+SNAPSHOT_FIELDS = (
+    "doc_kind", "references_out", "effective_date", "effective_date_kind", "effective_date_confidence",
+    "effective_dates", "applies_to", "applies_to_exclusions", "applies_to_confidence", "change_type",
+    "change_type_confidence", "verticals", "relevance_score", "review_reason",
+)  # fmt: skip
+
+
+def snapshot(event: Event, values: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
+    """What the rules decided, kept apart from the columns. After an LLM pass the columns hold the model's values
+    (and confidences); a later re-extraction must compare the model against the *rules*, not against its own previous
+    answer, so it reads this instead (review §5.6)."""
+    snap = {name: _plain(values.get(name, getattr(event, name, None))) for name in SNAPSHOT_FIELDS}
+    snap["scores"] = dict(((patch.get("verticals") or {}).get("scores")) or {})
+    return snap
 
 
 def run(

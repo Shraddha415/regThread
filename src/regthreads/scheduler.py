@@ -106,6 +106,18 @@ def prune_job() -> None:
         log.exception("scheduler.prune_failed")
 
 
+def thread_refresh_job() -> None:
+    """Daily: re-derive open threads so `settled` follows the calendar, not only membership changes."""
+    from regthreads.db.engine import session
+    from regthreads.link import threads
+
+    try:
+        with session() as s:
+            threads.refresh_open(s)
+    except Exception:
+        log.exception("scheduler.thread_refresh_failed")
+
+
 def tick_job() -> None:
     from regthreads import pipeline
 
@@ -193,6 +205,12 @@ def build_scheduler() -> BlockingScheduler:
     )
     scheduler.add_job(
         prune_job, CronTrigger(hour=3, minute=30, timezone=settings.tz), id="prune", name="prune fetch history"
+    )
+    scheduler.add_job(
+        thread_refresh_job,
+        CronTrigger(hour=3, minute=45, timezone=settings.tz),
+        id="thread_refresh",
+        name="thread refresh",
     )
     scheduler.add_job(run_requests_job, IntervalTrigger(seconds=60), id="source.run_requests", name="run requests")
     scheduler.add_job(

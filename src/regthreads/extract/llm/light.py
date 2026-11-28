@@ -81,7 +81,7 @@ def run_one(
     """Budget-check, call, validate (no repair retry: §5.8 is a cheap pass), and log. ``None`` if the answer was
     invalid. Raises :class:`BudgetError` / :class:`LlmError` for the caller to handle."""
     block = user_block(title, feed_summary, text)
-    ctx.budget.check(session, ctx.caps, len(ctx.system) + len(block), MAX_OUTPUT_TOKENS)
+    estimate = ctx.budget.check(session, ctx.caps, len(ctx.system) + len(block), MAX_OUTPUT_TOKENS)
     s = ctx.settings
     try:
         payload, usage = ctx.caller(
@@ -92,7 +92,9 @@ def run_one(
             price_override_output_per_mtok=s.llm_price_output_per_mtok,
         )  # fmt: skip
     except (LlmError, SchemaInvalid) as exc:
-        _log(session, ctx, event_id, None, "error" if isinstance(exc, LlmError) else "schema_invalid", str(exc))
+        _log(
+            session, ctx, event_id, None, "error" if isinstance(exc, LlmError) else "schema_invalid", str(exc), estimate
+        )
         raise LlmError(str(exc)) from exc
     try:
         result = LightResult.model_validate(payload)
@@ -104,7 +106,13 @@ def run_one(
 
 
 def _log(
-    session: Session, ctx: LightContext, event_id: uuid.UUID, usage: Any, status: str, error: str | None = None
+    session: Session,
+    ctx: LightContext,
+    event_id: uuid.UUID,
+    usage: Any,
+    status: str,
+    error: str | None = None,
+    estimate: float | None = None,
 ) -> None:
     llm_repo.record_call(
         session, event_id=event_id, purpose="extract_light", model=usage.model if usage else ctx.model,
@@ -112,7 +120,8 @@ def _log(
         input_tokens=usage.input_tokens if usage else 0, output_tokens=usage.output_tokens if usage else 0,
         cache_read_tokens=usage.cache_read_tokens if usage else 0,
         cache_write_tokens=usage.cache_write_tokens if usage else 0,
-        cost_usd=usage.cost_usd if usage else None, cost_source=usage.cost_source if usage else "none",
+        cost_usd=usage.cost_usd if usage else estimate,
+        cost_source=usage.cost_source if usage else ("estimate" if estimate is not None else "none"),
         latency_ms=usage.latency_ms if usage else None, status=status, error=error,
     )  # fmt: skip
 

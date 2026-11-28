@@ -142,3 +142,24 @@ def test_a_reference_number_does_not_contain_a_date() -> None:
     assert dates.find_dates("DOR.AML.REC.223/14.01.005/2026-27 and RBI/2026-2027/269") == []
     assert [d for d, _, _ in dates.find_dates("issued on 14.01.2026.")] == [dt.date(2026, 1, 14)]
     assert [d for d, _, _ in dates.find_dates("by 1/4/26 at the latest")] == [dt.date(2026, 4, 1)]
+
+
+# --------------------------------------------------------------------------- review §5.2: relative dates without "within"
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("The norms shall be implemented three months from the date of issue of this circular.", dt.date(2026, 12, 23)),
+        ("Banks shall comply 30 days from the date of this circular.", dt.date(2026, 10, 23)),
+        ("This takes effect after six months of its issue.", dt.date(2027, 3, 23)),
+        ("Implementation shall be completed 2 weeks from the date of issuance.", dt.date(2026, 10, 7)),
+        ("within 90 days from the date of this circular", dt.date(2026, 12, 22)),  # the old form still works
+    ],
+)
+def test_a_relative_phrase_is_relative_even_without_within(text: str, expected: dt.date) -> None:
+    result = extract(text)
+    assert (result.kind, result.date, result.confidence) == ("relative", expected, 0.70)
+
+
+def test_a_genuine_immediate_phrase_beside_other_text_is_still_immediate() -> None:
+    result = extract("These instructions are effective with immediate effect. Reports are due within 3 months of the quarter.")
+    assert (result.kind, result.date) == ("immediate", PUBLISHED)

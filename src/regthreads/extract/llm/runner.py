@@ -75,11 +75,34 @@ def text_window(text: str, max_chars: int) -> str:
 
 
 def rules_state(event: Event) -> merge_module.RulesState:
+    """What the rules decided, for the merge to compare the model against. From the snapshot the rules stage took
+    (``extraction_meta['rules_values']``); an event from before the snapshot existed falls back to its columns."""
     meta = event.extraction_meta or {}
-    scores = (meta.get("verticals") or {}).get("scores") or {}
     own = set(event.reference_aliases or [])
     if event.reference_number:
         own.add(event.reference_number)
+    snap = meta.get("rules_values")
+    if isinstance(snap, dict):
+        stamp = snap.get("effective_date")
+        return merge_module.RulesState(
+            doc_kind=snap.get("doc_kind"),
+            references_out=list(snap.get("references_out") or []),
+            effective_date=dt.date.fromisoformat(stamp) if stamp else None,
+            effective_date_kind=snap.get("effective_date_kind") or "unknown",
+            effective_date_confidence=float(snap.get("effective_date_confidence") or 0.0),
+            effective_dates=list(snap.get("effective_dates") or []),
+            applies_to=list(snap.get("applies_to") or []),
+            applies_to_exclusions=list(snap.get("applies_to_exclusions") or []),
+            applies_to_confidence=float(snap.get("applies_to_confidence") or 0.0),
+            change_type=snap.get("change_type"),
+            change_type_confidence=float(snap.get("change_type_confidence") or 0.0),
+            verticals=list(snap.get("verticals") or []),
+            relevance_score=float(snap.get("relevance_score") or 0.0),
+            scores={k: float(v) for k, v in (snap.get("scores") or {}).items()},
+            review_reason=snap.get("review_reason"),
+            own_references=own,
+        )
+    scores = (meta.get("verticals") or {}).get("scores") or {}
     return merge_module.RulesState(
         doc_kind=event.doc_kind.value if event.doc_kind else None,
         references_out=list(event.references_out or []),
@@ -192,7 +215,10 @@ def _log_call(
     usage: LlmUsage | None,
     status: str,
     error: str | None = None,
+    estimate: float | None = None,
 ) -> None:
+    """Log a call. With no usage (the provider failed or the answer was not JSON) the call may still have been billed,
+    so the pre-call estimate is charged under the cost source ``estimate`` (D-165) instead of $0."""
     llm_repo.record_call(
         session,
         event_id=event_id,
@@ -204,8 +230,8 @@ def _log_call(
         output_tokens=usage.output_tokens if usage else 0,
         cache_read_tokens=usage.cache_read_tokens if usage else 0,
         cache_write_tokens=usage.cache_write_tokens if usage else 0,
-        cost_usd=usage.cost_usd if usage else None,
-        cost_source=usage.cost_source if usage else "none",
+        cost_usd=usage.cost_usd if usage else estimate,
+        cost_source=usage.cost_source if usage else ("estimate" if estimate is not None else "none"),
         latency_ms=usage.latency_ms if usage else None,
         status=status,
         error=error,
@@ -231,7 +257,7 @@ def extract_one(
     block = user
     error = ""
     for _attempt in (1, 2):
-        budget.check(session, caps, len(system) + len(block), settings.llm_max_output_tokens)
+        estimate = budget.check(session, caps, len(system) + len(block), settings.llm_max_output_tokens)
         try:
             payload, usage = caller(
                 purpose="extract",
@@ -250,10 +276,10 @@ def extract_one(
                 price_override_output_per_mtok=settings.llm_price_output_per_mtok,
             )
         except SchemaInvalid as exc:  # non-JSON answer: the client has no usage to report
-            _log_call(session, event.id, caps, None, "schema_invalid", str(exc))
+            _log_call(session, event.id, caps, None, "schema_invalid", str(exc), estimate)
             error = str(exc)
         except LlmError as exc:
-            _log_call(session, event.id, caps, None, "error", str(exc))
+            _log_call(session, event.id, caps, None, "error", str(exc), estimate)
             raise
         else:
             try:
@@ -349,6 +375,9 @@ def run(
         repo.write_llm(
             session, event_id, _coerce(merged.values), merged.meta, model=model, version=settings.extraction_version
         )
+        from regthreads.link import threads as threads_stage
+
+        threads_stage.recompute_for_event(session, event)  # a new date or kind must reach the thread
         counts["extracted"] += 1
     return report
 

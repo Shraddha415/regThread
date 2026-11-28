@@ -99,7 +99,10 @@ def apply_identity(
 
     if other is not None:
         other_older = (other.created_at, other.id) <= (event.created_at, event.id)
-        if other.extraction_status == ExtractionStatus.REVIEWED or other_older:
+        # A row already past the rules stage (extracted, threaded, maybe a thread's root, maybe reviewed) is never
+        # deleted for a row that has only just arrived, whatever their ages; two unprocessed rows keep the older.
+        other_processed = other.extraction_status != ExtractionStatus.PENDING
+        if other_processed or other_older:
             _note_duplicate(session, other, event.url)
             _remove(session, event.id)
             return IdentityOutcome("dropped", survivor_id=other.id)

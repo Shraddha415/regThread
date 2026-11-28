@@ -115,6 +115,35 @@ _PRODUCT_NAMES = frozenset(
 )
 
 
+_PAREN = re.compile(r"\(([^)]*)\)")
+_EXCLUDING = re.compile(r"\b(?:but\s+)?(?:excluding|except(?:ing)?|other\s+than)\b", re.IGNORECASE)
+
+
+def _split_exclusions(block: str) -> tuple[str, str]:
+    """Separate who is addressed from who is carved out. An exclusion clause can start anywhere inside a parenthesis
+    ("(including SFBs and excluding RRBs)") or stand outside one ("... NBFCs, but excluding UCBs"); whatever precedes it
+    in the parenthesis stays addressed (review §5.3: the old rule only saw a parenthesis *starting* with the word)."""
+    excluded: list[str] = []
+
+    def in_paren(m: re.Match[str]) -> str:
+        inner = m.group(1)
+        word = _EXCLUDING.search(inner)
+        if not word:
+            return m.group(0)
+        excluded.append(inner[word.end() :])
+        head = re.sub(r"\s+and\s*$", "", inner[: word.start()].strip(" ,;&"), flags=re.IGNORECASE).strip(" ,;")
+        return f"({head})" if head else " "
+
+    text = _PAREN.sub(in_paren, block)
+    word = _EXCLUDING.search(text)
+    if word:
+        tail = text[word.end() :]
+        end = re.search(r"[.;\n]", tail)
+        excluded.append(tail[: end.start()] if end else tail)
+        text = text[: word.start()] + (tail[end.start() :] if end else "")
+    return text, " ; ".join(excluded)
+
+
 def _parts(block: str) -> list[str]:
     block = _INCLUDING.sub(lambda m: f", {m['what']}", block)
     out = []
@@ -180,8 +209,7 @@ def extract_applies_to(
         from_title = _from_title(title, vocab, trigram)
         return from_title or AppliesToResult()  # §5.3 step 6: no block → 0.10, the LLM decides
 
-    exclusion_text = " ; ".join(m["what"] for m in _EXCLUSION.finditer(block))
-    included_block = _EXCLUSION.sub(" ", block)
+    included_block, exclusion_text = _split_exclusions(block)
 
     result = AppliesToResult(raw=block, source=how)
     phrases = _parts(included_block)

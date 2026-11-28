@@ -33,6 +33,16 @@ from regthreads.parse.html import html_to_text
 EXCERPT_CHARS = 300
 
 
+_SUBMITTED_BY = re.compile(r"(?:\s|&#32;|&nbsp;)*submitted\s+by\b.*$", re.IGNORECASE | re.DOTALL)
+_HANDLE = re.compile(r"(?<![\w/])/?u/[A-Za-z0-9_-]{2,}")
+
+
+def strip_author(markup: str) -> str:
+    """Reddit puts "submitted by /u/NAME [link] [comments]" inside every post's feed content. The author is a private
+    individual and is never stored or shown to the model (§4.3), so the tail and any stray handle go first."""
+    return _HANDLE.sub("", _SUBMITTED_BY.sub("", markup))
+
+
 def plain_excerpt(markup: str, limit: int = EXCERPT_CHARS) -> str:
     """Feed markup -> one line of text, at most ``limit`` characters."""
     return re.sub(r"\s+", " ", html_to_text(markup)).strip()[:limit]
@@ -87,9 +97,11 @@ class RedditAdapter(FeedAdapter):
 
     def _item(self, entry) -> ListingItem:  # type: ignore[no-untyped-def]
         item = super()._item(entry)
+        body = strip_author(entry.body_html)
+        item.extra["feed_summary"] = plain_excerpt(body)
         match = re.search(r"/r/([^/]+)/", urlparse(entry.link).path + "/")
         item.extra["subreddit"] = match.group(1) if match else ""
-        item.inline_body = entry.body_html  # the post itself is the document; held in memory only
+        item.inline_body = body  # the post itself is the document; held in memory only
         return item
 
 

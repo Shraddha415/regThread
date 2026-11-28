@@ -150,3 +150,200 @@ def test_only_an_extracted_event_can_be_reviewed(
         got = s.get(Event, event_id)
         assert got is not None and (got.extraction_status == status) == (code == 409 or status == ExtractionStatus.REVIEWED)
         _ = SourceType  # (imported for the factories' sake)
+
+
+# --------------------------------------------------------------------------- 10. the identity re-key never deletes a processed duplicate
+def _pair(s: Session, other_status: ExtractionStatus, other_older: bool) -> tuple[Event, Event]:
+    source = make_source(s)
+    first = make_event(
+        s, source, title="first copy", created_at=DAY1,
+        status=other_status if other_older else ExtractionStatus.PENDING,
+    )  # fmt: skip
+    second = make_event(
+        s, source, title="second copy", created_at=DAY2,
+        status=ExtractionStatus.PENDING if other_older else other_status,
+    )  # fmt: skip
+    other, mine = (first, second) if other_older else (second, first)
+    other.dedup_key = "RBI:RBI/2026-27/1"
+    other.reference_number = "RBI/2026-27/1"
+    s.flush()
+    return other, mine
+
+
+@pytest.mark.parametrize("older", [True, False])
+@pytest.mark.parametrize("status", [ExtractionStatus.RULES_DONE, ExtractionStatus.LLM_DONE])
+def test_an_already_processed_duplicate_survives_whatever_its_age(
+    clean_db: Engine, status: ExtractionStatus, older: bool
+) -> None:
+    from regthreads.db.repo import extraction as repo
+
+    with Session(bind=clean_db) as s:
+        other, mine = _pair(s, status, older)
+        outcome = repo.apply_identity(s, mine, reference_number="RBI/2026-27/1", aliases=[])
+        assert outcome.status == "dropped" and outcome.survivor_id == other.id
+        assert s.get(Event, other.id) is not None and s.get(Event, mine.id) is None
+
+
+def test_a_processed_duplicate_that_is_a_thread_root_does_not_wedge_the_new_event(clean_db: Engine) -> None:
+    from regthreads.db.repo import extraction as repo
+    from regthreads.link import threads as th
+
+    with Session(bind=clean_db) as s:
+        other, mine = _pair(s, ExtractionStatus.RULES_DONE, other_older=False)  # the processed one is the NEWER row
+        th.run(s)  # it roots a thread
+        assert other.thread_id is not None
+        outcome = repo.apply_identity(s, mine, reference_number="RBI/2026-27/1", aliases=[])  # used to raise an FK error
+        assert outcome.status == "dropped" and s.get(Event, other.id) is not None
+
+
+def test_two_pending_duplicates_still_keep_the_older_one(clean_db: Engine) -> None:
+    from regthreads.db.repo import extraction as repo
+
+    with Session(bind=clean_db) as s:
+        old, new = _pair(s, ExtractionStatus.PENDING, other_older=True)
+        assert repo.apply_identity(s, new, reference_number="RBI/2026-27/1", aliases=[]).status == "dropped"
+        assert s.get(Event, old.id) is not None
+
+
+# --------------------------------------------------------------------------- 13. a failed call is still billed
+def test_a_failed_llm_call_is_charged_its_estimate_under_its_own_cost_source(synced_db: Engine) -> None:
+    from regthreads.db.models import LlmCall
+    from regthreads.db.repo import llm as llm_repo
+    from regthreads.extract.llm import runner
+    from tests.integration.test_llm_stage import events
+    from tests.llm_helpers import FakeLlm, NotJson, ProviderDown
+
+    with Session(bind=synced_db) as s:
+        events(s, 2)
+        (planned, *_) = runner.plan(s, settings(), 1)
+        for failure in (ProviderDown(), NotJson()):
+            runner.run(s, settings=settings(), caller=FakeLlm(failure), limit=1)
+        calls = list(s.execute(select(LlmCall).order_by(LlmCall.id)).scalars())
+        assert [c.status for c in calls][:2] == ["error", "schema_invalid"]
+        for call in calls[:2]:
+            assert call.cost_source == "estimate" and float(call.cost_usd) > 0
+        assert float(calls[0].cost_usd) == pytest.approx(planned.estimate_usd)
+        assert llm_repo.spend_since(s, DAY1 - dt.timedelta(days=3650)) > float(calls[0].cost_usd)
+
+
+def test_a_failed_light_call_is_charged_too(clean_db: Engine) -> None:
+    from regthreads.db.models import LlmCall
+    from regthreads.extract.llm import light
+    from regthreads.extract.llm.client import LlmError
+    from tests.llm_helpers import FakeLlm
+
+    ctx = light.make_context(settings(), FakeLlm(LlmError("down")))
+    assert ctx is not None
+    with Session(bind=clean_db) as s:
+        event = make_event(s, make_source(s))
+        with pytest.raises(LlmError):
+            light.run_one(s, ctx, event.id, "title", "summary", "text")
+        call = s.execute(select(LlmCall)).scalar_one()
+        assert call.status == "error" and call.cost_source == "estimate" and float(call.cost_usd) > 0
+
+
+# --------------------------------------------------------------------------- 7. a thread follows its members' fields
+def _threaded(s: Session) -> Event:
+    from regthreads.db.models import EffectiveDateKind
+    from regthreads.link import threads as th
+
+    source = make_source(s)
+    event = make_event(
+        s, source, title="Root circular", status=ExtractionStatus.RULES_DONE, published_at=dt.datetime.now(dt.UTC),
+        effective_date=dt.date(2027, 1, 1), effective_date_kind=EffectiveDateKind.EXPLICIT,
+    )  # fmt: skip
+    th.run(s)
+    s.refresh(event)
+    assert event.thread_id is not None
+    return event
+
+
+def test_a_reviewers_date_correction_reaches_the_thread(client: TestClient, clean_db: Engine) -> None:
+    from regthreads.db.models import Thread
+
+    with Session(bind=clean_db) as s:
+        event = _threaded(s)
+        thread_id, event_id = event.thread_id, event.id
+        assert s.get(Thread, thread_id).current_effective_date == dt.date(2027, 1, 1)  # type: ignore[union-attr]
+        s.commit()
+    body = {"fields": {"effective_date": "2027-06-30"}, "reviewer": "asha"}
+    assert client.post(f"/api/v1/events/{event_id}/review", json=body, headers=AUTH).status_code == 200
+    with Session(bind=clean_db) as s:
+        assert s.get(Thread, thread_id).current_effective_date == dt.date(2027, 6, 30)  # type: ignore[union-attr]
+
+
+def test_a_re_extraction_reaches_the_thread(synced_db: Engine) -> None:
+    from regthreads.db.models import Thread
+    from regthreads.extract.llm import runner
+    from regthreads.link import threads as th
+    from tests.integration.test_llm_stage import events
+    from tests.llm_helpers import FakeLlm
+
+    with Session(bind=synced_db) as s:
+        (event,) = events(s, 1)
+        th.run(s)
+        s.refresh(event)
+        thread = s.get(Thread, event.thread_id)
+        assert thread is not None and thread.current_effective_date is None
+        runner.run(s, settings=settings(), caller=FakeLlm())  # the model reads the date: 2027-04-01
+        s.refresh(thread)
+        assert thread.current_effective_date == dt.date(2027, 4, 1)
+
+
+def test_a_daily_refresh_settles_a_thread_that_went_quiet(clean_db: Engine) -> None:
+    from regthreads import scheduler
+    from regthreads.db.models import Thread, ThreadStatus
+    from regthreads.link import threads as th
+
+    today = dt.datetime.now(dt.UTC).date()
+    with Session(bind=clean_db) as s:
+        event = _threaded(s)
+        thread = s.get(Thread, event.thread_id)
+        assert thread is not None and thread.status == ThreadStatus.OPEN
+        th.refresh_open(s, today=today)  # nothing is due yet
+        s.refresh(thread)
+        assert thread.status == ThreadStatus.OPEN
+        th.refresh_open(s, today=today + dt.timedelta(days=400))
+        s.refresh(thread)
+        assert thread.status == ThreadStatus.SETTLED
+    assert "thread_refresh" in {j.id for j in scheduler.build_scheduler().get_jobs()}
+
+
+def test_the_rules_stage_snapshots_its_values_and_the_llm_stage_reads_them_back(synced_db: Engine) -> None:
+    from regthreads.db.repo import extraction as repo
+    from regthreads.db.repo import sources as sources_repo
+    from regthreads.extract.llm import runner as llm_runner
+    from regthreads.extract.rules import runner as rules_runner
+    from tests.integration.test_rules_stage import CIRCULAR
+
+    with Session(bind=synced_db) as s:
+        source = sources_repo.get_by_key(s, "rbi_notifications")
+        assert source is not None
+        event = make_event(s, source, title="Know your customer norms", text=CIRCULAR)
+        rules_runner.run(s)
+        s.refresh(event)
+        snap = event.extraction_meta["rules_values"]
+        assert snap["applies_to"] == list(event.applies_to) and snap["applies_to_confidence"] == 0.9
+        assert snap["effective_date"] == "2027-04-01" and snap["scores"] and snap["verticals"]
+        # a model answer (as an earlier EXTRACTION_VERSION left it): different values, high confidence
+        repo.write_llm(
+            s, event.id,
+            {"applies_to": ["NBFC"], "applies_to_confidence": 0.99, "effective_date": dt.date(2030, 1, 1),
+             "effective_date_confidence": 0.99, "change_type_confidence": 0.99},
+            {"verticals": {"source": "llm"}}, model="m", version=1,
+        )  # fmt: skip
+        s.refresh(event)
+        assert event.applies_to == ["NBFC"]
+        state = llm_runner.rules_state(event)
+        assert state.applies_to == snap["applies_to"] and state.applies_to_confidence == 0.9
+        assert state.effective_date == dt.date(2027, 4, 1) and state.effective_date_confidence == 0.9
+        assert state.scores == snap["scores"]  # even though the model's write replaced meta["verticals"]
+
+
+def test_an_event_without_a_snapshot_still_works_from_its_columns(clean_db: Engine) -> None:
+    from regthreads.extract.llm import runner as llm_runner
+
+    with Session(bind=clean_db) as s:
+        event = circular(s, "Rows from before the snapshot existed", DAY1, ExtractionStatus.RULES_DONE,
+                         applies_to=["SCB"], applies_to_confidence=0.9)  # fmt: skip
+        assert llm_runner.rules_state(event).applies_to == ["SCB"]

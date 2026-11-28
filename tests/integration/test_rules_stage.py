@@ -132,20 +132,21 @@ def test_a_duplicate_is_merged_into_the_older_event(synced: Engine) -> None:
         assert runner.run(s).counts == {"extracted": 0, "duplicates": 0, "errors": 0}
 
 
-def test_a_duplicate_found_while_the_older_one_is_still_pending_replaces_it(synced: Engine) -> None:
-    """The other direction: the *current* event is older than the one already holding the reference."""
+def test_a_processed_holder_survives_even_when_the_current_event_is_older(synced: Engine) -> None:
+    """Review §5.0: the *current* event is older, but the one holding the reference is already past the rules stage
+    (maybe a thread's root), so it is the survivor; the old rule deleted it and could hit a foreign key."""
     with Session(bind=synced) as s:
         source, _ = regulator(s)
         holder = make_event(s, source, text=CIRCULAR, dedup_key="RBI:RBI/2026-27/300", reference_number="RBI/2026-27/300",
                             status=ExtractionStatus.RULES_DONE)  # type: ignore[arg-type]  # fmt: skip
         current = make_event(s, source, text=CIRCULAR)  # type: ignore[arg-type]
         s.execute(Event.__table__.update().where(Event.id == holder.id).values(created_at=current.created_at + dt.timedelta(seconds=9)))
-        current_id = current.id
+        current_id, holder_id = current.id, holder.id
         s.commit()
 
-        assert runner.run(s).counts["extracted"] == 1
-        assert [e.id for e in s.execute(select(Event)).scalars()] == [current_id]
-        assert s.get(Event, current_id).reference_number == "RBI/2026-27/300"  # type: ignore[union-attr]
+        assert runner.run(s).counts == {"extracted": 0, "duplicates": 1, "errors": 0}
+        assert [e.id for e in s.execute(select(Event)).scalars()] == [holder_id]
+        assert s.get(Event, current_id) is None
 
 
 def test_a_reviewed_event_is_never_touched_and_always_survives(synced: Engine) -> None:

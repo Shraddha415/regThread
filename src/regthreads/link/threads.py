@@ -319,6 +319,25 @@ def assign_attacher(session: Session, event: Event, cfg: LinkingFile) -> set[uui
     return touched
 
 
+def recompute_for_event(session: Session, event: Event, cfg: LinkingFile | None = None) -> int:
+    """A reviewer's correction or a re-extraction changed this event's date or kind; the threads it belongs to
+    follow (review §6.6: they used to be recomputed only when their membership changed). Returns how many."""
+    session.flush()
+    session.refresh(event)  # a core UPDATE (write_llm) leaves the loaded object stale
+    ids = {m.thread_id for m in repo.memberships(session, event.id)}
+    thresholds = (cfg or load_linking()).threads
+    for thread_id in ids:
+        recompute(session, thread_id, thresholds)
+    return len(ids)
+
+
+def refresh_open(session: Session, *, today: dt.date | None = None, cfg: LinkingFile | None = None) -> int:
+    """Re-derive every open thread. `settled` depends on the date, not only on membership, so a thread that simply
+    went quiet is never revisited by the incremental stage; the daily job calls this. Returns how many changed."""
+    thresholds = (cfg or load_linking()).threads
+    return sum(recompute(session, tid, thresholds, today=today) for tid in repo.open_thread_ids(session))
+
+
 def assign(session: Session, event: Event, cfg: LinkingFile | None = None) -> set[uuid.UUID]:
     cfg = cfg or load_linking()
     if is_attacher(event):
