@@ -47,3 +47,24 @@ def items_new_since(session: Session, source: Source, since: dt.datetime) -> int
             )
         ).scalar_one()
     )
+
+
+def parse_failures(session: Session) -> int:
+    """Events the parse stage gave up on (§2.5: three attempts, then ``failed``) and nobody has handled."""
+    return int(
+        session.execute(
+            select(func.count()).select_from(Event).where(
+                Event.extraction_status == ExtractionStatus.FAILED, Event.review_reason == "parse_failed"
+            )
+        ).scalar_one()
+    )
+
+
+def capture_delays(session: Session, since: dt.datetime, issuers: tuple[str, ...]) -> list[float]:
+    """§11.3: ``created_at - published_at`` in seconds for each event of ``issuers`` created on/after ``since``."""
+    rows = session.execute(
+        select(func.extract("epoch", Event.created_at - Event.published_at)).where(
+            Event.issuer.in_(issuers), Event.created_at >= since
+        )
+    ).scalars()
+    return [float(r) for r in rows]

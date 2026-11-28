@@ -18,7 +18,7 @@ from regthreads.db.repo import alerts as alerts_repo
 from regthreads.db.repo import llm as llm_repo
 from regthreads.db.repo import threads as repo
 from regthreads.extract.llm import prompts
-from regthreads.extract.llm.budget import Budget, BudgetError, BudgetExhausted
+from regthreads.extract.llm.budget import Budget, BudgetError, BudgetExhausted, alert_key
 from regthreads.extract.llm.caps import probe_model
 from regthreads.extract.llm.client import LlmError, SchemaInvalid, call_llm
 from regthreads.extract.llm.runner import Caller
@@ -84,7 +84,7 @@ def run(
                 price_override_output_per_mtok=settings.llm_price_output_per_mtok,
             )  # fmt: skip
         except BudgetError as exc:
-            alerts_repo.raise_once(session, AlertKind.BUDGET, str(exc), now=now)
+            alerts_repo.raise_once(session, AlertKind.BUDGET, str(exc), key=alert_key(exc), now=now)
             report.note = "budget exhausted" if isinstance(exc, BudgetExhausted) else str(exc)
             break
         except (LlmError, SchemaInvalid) as exc:

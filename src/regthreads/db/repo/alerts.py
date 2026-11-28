@@ -1,4 +1,4 @@
-"""SQL for `alerts` (§8.2). Phase 2 needs only the `budget` alert; Phase 5 builds the rest on this."""
+"""SQL for `alerts` (§8.2)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,11 @@ from sqlalchemy.orm import Session
 
 from regthreads.db.models import Alert, AlertKind
 from regthreads.ist import to_ist_date
+
+#: D-070 / D-151: the 80% warning and the exhausted alert are different conditions, so they get different
+#: fingerprints and both can fire on the same IST day.
+BUDGET_WARNING = "warning"
+BUDGET_EXHAUSTED = "exhausted"
 
 
 def fingerprint(kind: AlertKind, source_id: int | str | None, day: dt.date) -> str:
@@ -40,3 +45,22 @@ def list_recent(session: Session, kind: AlertKind | None = None, limit: int = 50
     if kind is not None:
         stmt = stmt.where(Alert.kind == kind)
     return list(session.execute(stmt).scalars())
+
+
+def unsent(session: Session, limit: int = 200) -> list[Alert]:
+    return list(session.execute(select(Alert).where(Alert.sent_at.is_(None)).order_by(Alert.id).limit(limit)).scalars())
+
+
+def mark_sent(session: Session, alerts: list[Alert], when: dt.datetime) -> None:
+    for alert in alerts:
+        alert.sent_at = when
+    session.flush()
+
+
+def open_circuit_alert_ids(session: Session) -> list[int]:
+    """Alerts of kind ``circuit_open`` not yet resolved (health resolves them once the breaker closes)."""
+    return list(
+        session.execute(
+            select(Alert.id).where(Alert.kind == AlertKind.CIRCUIT_OPEN, Alert.resolved_at.is_(None))
+        ).scalars()
+    )

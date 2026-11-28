@@ -15,7 +15,7 @@ from regthreads.db.models import AlertKind, SourceType
 from regthreads.db.repo import alerts as alerts_repo
 from regthreads.db.repo import sources as sources_repo
 from regthreads.extract.llm import light
-from regthreads.extract.llm.budget import BudgetError
+from regthreads.extract.llm.budget import BudgetError, alert_key
 from regthreads.extract.llm.client import LlmError, call_llm
 from regthreads.extract.llm.runner import Caller
 from regthreads.fetch import driver
@@ -49,7 +49,7 @@ def light_hook(settings: Settings, caller: Caller | None) -> driver.LightHook | 
         try:
             light.stash(session, ctx, event_id, item.title, str(item.extra.get("feed_summary", "")), text)
         except BudgetError as exc:
-            alerts_repo.raise_once(session, AlertKind.BUDGET, str(exc))
+            alerts_repo.raise_once(session, AlertKind.BUDGET, str(exc), key=alert_key(exc))
         except LlmError as exc:
             log.warning("fetch.light_failed", event_id=str(event_id), error=str(exc)[:200])
 

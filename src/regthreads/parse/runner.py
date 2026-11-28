@@ -23,7 +23,8 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from regthreads import features
-from regthreads.db.models import RawDocument, RetentionPolicy, Source, TextMethod
+from regthreads.db.models import AlertKind, RawDocument, RetentionPolicy, Source, TextMethod
+from regthreads.db.repo import alerts as alerts_repo
 from regthreads.db.repo import parse as parse_repo
 from regthreads.fetch import storage
 from regthreads.logging import get_logger
@@ -112,6 +113,7 @@ def run(
         ocr = PdfOcr() if features.is_enabled(session, "ocr") else NoOcr()
     result = ParseResult(StageReport("parse", counts={"parsed": 0, "failed": 0, "dropped": 0}))
     counts = result.report.counts
+    gave_up = 0
 
     for raw, source in parse_repo.pending(session, limit):
         try:
@@ -123,7 +125,7 @@ def run(
                 raise ParseFailure(f"cannot read stored bytes: {exc}") from exc
             text, method, page_count, ocr_pages, note = _extract(raw, content, source, ocr)
         except ParseFailure as exc:
-            parse_repo.record_failure(session, raw, str(exc))
+            gave_up += parse_repo.record_failure(session, raw, str(exc))  # True on the third attempt
             counts["failed"] += 1
             log.warning("parse.failed", raw_document=str(raw.id), attempts=raw.parse_attempts, error=str(exc))
             continue
@@ -165,4 +167,11 @@ def run(
             result.transient_texts.pop(raw.id, None)
             counts["dropped"] += 1
         counts["parsed"] += 1
+    if gave_up:  # §2.5: three attempts, then `failed` + one alert a day (the health run uses the same fingerprint)
+        alerts_repo.raise_once(
+            session,
+            AlertKind.PARSE_FAILURE,
+            f"{gave_up} document(s) could not be read after three attempts",
+            key="pipeline",
+        )
     return result

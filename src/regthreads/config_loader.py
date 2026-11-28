@@ -17,6 +17,7 @@ cross-file checks that no single file can make on its own:
 
 from __future__ import annotations
 
+import datetime as dt
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -272,6 +273,35 @@ def load_linking(config_dir: Path | None = None) -> LinkingFile:
         return LinkingFile()
     try:
         return LinkingFile(**(_read(path) or {}))
+    except Exception as exc:
+        raise ConfigError(f"invalid configuration in {path}: {exc}") from exc
+
+
+class HolidaysFile(_Strict):
+    """`config/holidays.yaml` (§8.2): ``holidays: {<year>: [YYYY-MM-DD, ...]}``. An empty list is legal."""
+
+    holidays: dict[int, list[dt.date]] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _dates_belong_to_their_year(self) -> HolidaysFile:
+        for year, days in self.holidays.items():
+            wrong = [d.isoformat() for d in days if d.year != year]
+            if wrong:
+                raise ValueError(f"holidays under {year} fall in another year: {', '.join(wrong)}")
+        return self
+
+    @property
+    def dates(self) -> frozenset[dt.date]:
+        return frozenset(d for days in self.holidays.values() for d in days)
+
+
+def load_holidays(config_dir: Path | None = None) -> HolidaysFile:
+    """`config/holidays.yaml`; a missing file means no holidays (staleness is still correct)."""
+    path = (config_dir or DEFAULT_CONFIG_DIR) / "holidays.yaml"
+    if not path.is_file():
+        return HolidaysFile()
+    try:
+        return HolidaysFile(**(_read(path) or {}))
     except Exception as exc:
         raise ConfigError(f"invalid configuration in {path}: {exc}") from exc
 

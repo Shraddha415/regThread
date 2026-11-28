@@ -30,7 +30,8 @@ from sqlalchemy.orm import Session
 
 from regthreads import features
 from regthreads.config_loader import load_config
-from regthreads.db.models import RetentionPolicy, RunStatus, Source, SourceType, TextMethod
+from regthreads.db.models import AlertKind, RetentionPolicy, RunStatus, Source, SourceType, TextMethod
+from regthreads.db.repo import alerts as alerts_repo
 from regthreads.db.repo import companies as companies_repo
 from regthreads.db.repo import fetch as fetch_repo
 from regthreads.db.repo import sources as sources_repo
@@ -130,6 +131,14 @@ def run(
     sources_repo.save_breaker(session, source.id, breaker.consecutive_failures, breaker.degraded_until)
     if breaker.degraded_until is not None:
         log.warning("fetch.circuit_open", source=source.key, until=breaker.degraded_until.isoformat())
+        # §2.5: the run that trips the breaker raises the alert; later runs return early as `degraded`, and the
+        # health run re-alerts once per IST day while it stays open (§8.2).
+        alerts_repo.raise_once(
+            session, AlertKind.CIRCUIT_OPEN,
+            f"{source.key}: {breaker.consecutive_failures} consecutive fetch failures; paused until "
+            f"{breaker.degraded_until.isoformat()}",
+            source_id=source.id,
+        )  # fmt: skip
     log.info(
         "fetch.done",
         source=source.key,

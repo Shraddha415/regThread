@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 
 from regthreads.db.repo import llm as llm_repo
+from regthreads.db.repo.alerts import BUDGET_EXHAUSTED
 from regthreads.extract.llm.caps import ModelCaps
 from regthreads.ist import ist_midnight, to_ist_date
 
@@ -35,6 +36,12 @@ class BudgetExhausted(BudgetError):
 class NoPricing(BudgetError):
     def __init__(self, model: str) -> None:
         super().__init__(f"no pricing for model {model!r}: set LLM_PRICE_INPUT_PER_MTOK / LLM_PRICE_OUTPUT_PER_MTOK")
+
+
+def alert_key(exc: BudgetError) -> str:
+    """The fingerprint key of the alert for a stop (D-151): *exhausted* and *no pricing* are different conditions
+    from the 80% warning the health run raises, so one cannot suppress the other for the day."""
+    return BUDGET_EXHAUSTED if isinstance(exc, BudgetExhausted) else "no_pricing"
 
 
 @dataclass(frozen=True)
