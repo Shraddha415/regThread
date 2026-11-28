@@ -11,13 +11,12 @@ All queries go through `db/repo/*` (§13.4-1). Timestamps arrive in UTC and are 
 from __future__ import annotations
 
 import base64
-import calendar
 import datetime as dt
 import uuid
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Request
@@ -39,8 +38,10 @@ router = APIRouter(include_in_schema=False)
 SAMPLE_KEY = "dev.seed"
 PROFILE_COOKIE = "rt_as"
 PAGE_SIZE = 30
-#: How far ahead the calendar and the "coming into force" list look: this month and the next two.
-MONTHS_AHEAD = 3
+#: How far ahead the timeline looks.
+HORIZON_DAYS = 120
+#: Circumference of the countdown dial's ring (r = 86 in a 190 viewBox).
+RING = 540.35
 #: §7: the pipeline is considered stalled when its last tick is older than this.
 TICK_STALE_AFTER = dt.timedelta(minutes=60)
 
@@ -163,53 +164,56 @@ def _fmt_date(value: dt.date) -> str:
     return f"{value.day} {value:%b %Y}"
 
 
-@dataclass(frozen=True)
-class Day:
-    date: dt.date
-    in_month: bool
-    is_past: bool
-    is_today: bool
-    is_weekend: bool
-    due: int
-    #: True when at least one of the day's deadlines is addressed to the reader (or no profile is set).
-    binds: bool
+def horizon_pos(days: int) -> float:
+    """Where a date sits on the timeline, as a percentage of its width.
+
+    Not linear: near dates are what the reader acts on and they cluster, so the first weeks get more
+    room. Month ticks use the same function, which keeps the scale honest.
+    """
+    return round(min(98.0, max(2.4, float((max(0, days) / HORIZON_DAYS) ** 0.68) * 100)), 2)
 
 
-def month_grids(
-    today: dt.date, due: Mapping[dt.date, tuple[int, bool]], months: int = MONTHS_AHEAD
-) -> list[tuple[dt.date, list[list[Day]]]]:
-    """Wall-calendar grids, Monday first, for this month and the ones after it."""
-    grids: list[tuple[dt.date, list[list[Day]]]] = []
+def month_ticks(today: dt.date) -> list[tuple[dt.date, float]]:
+    """The first of each month inside the timeline, with its position."""
+    out: list[tuple[dt.date, float]] = []
     year, month = today.year, today.month
-    for _ in range(months):
-        weeks: list[list[Day]] = [
-            [
-                Day(
-                    date=d,
-                    in_month=d.month == month,
-                    is_past=d < today,
-                    is_today=d == today,
-                    is_weekend=d.weekday() >= 5,
-                    due=due.get(d, (0, False))[0],
-                    binds=due.get(d, (0, False))[1],
-                )
-                for d in week
-            ]
-            for week in calendar.Calendar(firstweekday=0).monthdatescalendar(year, month)
-        ]
-        if not grids:
-            # Weeks that are entirely behind us tell the reader nothing; start at the current one.
-            weeks = [week for week in weeks if week[-1].date >= today]
-        grids.append((dt.date(year, month, 1), weeks))
+    while True:
         year, month = (year + 1, 1) if month == 12 else (year, month + 1)
-    return grids
+        first = dt.date(year, month, 1)
+        if (first - today).days > HORIZON_DAYS:
+            return out
+        out.append((first, horizon_pos((first - today).days)))
 
 
-def horizon_end(today: dt.date, months: int = MONTHS_AHEAD) -> dt.date:
-    """Last day of the last month the calendar shows."""
-    year, month = today.year, today.month + months - 1
-    year, month = year + (month - 1) // 12, (month - 1) % 12 + 1
-    return dt.date(year, month, calendar.monthrange(year, month)[1])
+def todo_line(event: Event) -> str | None:
+    """One sentence on what a document asks for: its first key change, else the start of its summary."""
+    if event.key_changes:
+        return str(event.key_changes[0])
+    if not event.summary:
+        return None
+    return event.summary.split(". ")[0].rstrip(".") + "."
+
+
+def kind_word(event: Event) -> str:
+    """What sort of thing a document is, in the reader's words rather than the schema's."""
+    if not event.is_fact_source:
+        return "News"
+    if event.doc_kind is DocKind.DRAFT:
+        return "Open for comments"
+    if event.needs_review and event.effective_date is None:
+        return "No date yet"
+    words = {
+        ChangeType.NEW: "New rule",
+        ChangeType.AMENDMENT: "Change to a rule",
+        ChangeType.EXTENSION: "Deadline moved",
+        ChangeType.WITHDRAWAL: "Withdrawn",
+        ChangeType.CLARIFICATION: "Clarification",
+    }
+    return (
+        words.get(event.change_type, humanize(event.doc_kind or "notice"))
+        if event.change_type
+        else humanize(event.doc_kind or "notice")
+    )
 
 
 # --------------------------------------------------------------------------- request plumbing
@@ -298,6 +302,8 @@ def _row(event: Event, thread: Thread | None, profile: Profile, tz: ZoneInfo) ->
         "e": event,
         "thread": thread,
         "is_draft": event.doc_kind is DocKind.DRAFT,
+        "todo": todo_line(event),
+        "kind_word": kind_word(event),
         "phase": phase_note(event),
         "superseded_by": superseded,
         "addressed": addressed_to(event.applies_to, event.applies_to_exclusions, profile),
@@ -348,16 +354,34 @@ def briefing(request: Request) -> HTMLResponse:
             needs_review=review,
         )
 
+        horizon = today + dt.timedelta(days=HORIZON_DAYS)
         due_rows = []
-        due_by_day: dict[dt.date, tuple[int, bool]] = {}
-        for event, thread, root_date in events.deadlines(s, f, start=today, end=horizon_end(today)):
+        for event, thread, root_date in events.deadlines(s, f, start=today, end=horizon):
             assert event.effective_date is not None  # the query filters on it
             row = _row(event, thread, profile, tz)
-            row["days"] = (event.effective_date - today).days
-            row["moved_from"] = root_date if root_date and root_date != event.effective_date else None
+            days = (event.effective_date - today).days
+            row.update(
+                days=days,
+                moved_from=root_date if root_date and root_date != event.effective_date else None,
+                pos=horizon_pos(days),
+                # Peach is soon, teal is later, outlined is a consultation, grey is not for this reader.
+                tone="off"
+                if row["addressed"] is False
+                else "soft"
+                if row["is_draft"]
+                else "soon"
+                if days <= 30
+                else "later",
+            )
             due_rows.append(row)
-            count, binds = due_by_day.get(event.effective_date, (0, False))
-            due_by_day[event.effective_date] = (count + 1, binds or row["addressed"] is not False)
+
+        # The dial shows one date: the reader's pick from the timeline, else the first that binds them.
+        pick = params.get("pick", "")
+        chosen = (
+            next((r for r in due_rows if str(r["e"].id) == pick), None)
+            or next((r for r in due_rows if r["addressed"] is not False and not r["is_draft"]), None)
+            or (due_rows[0] if due_rows else None)
+        )
 
         page = events.list_recent(s, f, before=before, limit=PAGE_SIZE + 1)
         more = len(page) > PAGE_SIZE
@@ -373,14 +397,23 @@ def briefing(request: Request) -> HTMLResponse:
 
         filtered = bool(q or verticals or issuers or changes or mine or review)
         soon = [r for r in due_rows if r["days"] <= 30]
+        binding = [r for r in due_rows if not r["is_draft"] and r["addressed"] is not False]
         ctx.update(
-            months=month_grids(today, due_by_day),
+            ticks=month_ticks(today),
+            chosen=chosen,
+            chosen_ring=round(RING * (1 - max(0.04, (HORIZON_DAYS - chosen["days"]) / HORIZON_DAYS)), 1)
+            if chosen
+            else RING,
+            # Every other query parameter, so choosing a date on the timeline keeps the filters.
+            keep=urlencode([(k, v) for k, v in params.multi_items() if k not in ("pick", "cursor")]),
+            feed=[r for _, rows in groups for r in rows][:6] if before is None else [],
+            due_later=sum(1 for r in binding if r["days"] > 30),
             due_rows=due_rows,
             undated=[_row(e, None, profile, tz) for e in events.undated(s, f)],
             due_soon=sum(1 for r in soon if not r["is_draft"]),
             due_mine=sum(1 for r in soon if not r["is_draft"] and r["addressed"]),
             consultations=sum(1 for r in soon if r["is_draft"]),
-            horizon=horizon_end(today),
+            horizon=horizon,
             groups=groups,
             next_cursor=encode_cursor(page[-1]) if more else None,
             is_older_page=before is not None,

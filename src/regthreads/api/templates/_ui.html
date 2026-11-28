@@ -23,9 +23,9 @@
 
 {# The reader's own answer to "does it apply to us". Unknown is said out loud, never implied. #}
 {% macro verdict(addressed, has_profile, say_unknown=true) -%}
-{% if addressed is true %}<span class="verdict verdict--yes">{{ icon("check") }}Addressed to you</span>
-{% elif addressed is false %}<span class="verdict verdict--no">Not addressed to you</span>
-{% elif has_profile and say_unknown %}<span class="verdict verdict--unknown">Addressee not extracted</span>{% endif %}
+{% if addressed is true %}<span class="verdict verdict--yes">{{ icon("check") }}Applies to you</span>
+{% elif addressed is false %}<span class="verdict verdict--no">Does not apply to you</span>
+{% elif has_profile and say_unknown %}<span class="verdict verdict--unknown">Could not tell who it applies to</span>{% endif %}
 {%- endmacro %}
 
 {# Which layer set a field: a rule, the model, or a person (§5.6 merge policy). #}

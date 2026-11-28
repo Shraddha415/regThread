@@ -5,11 +5,11 @@
 {% block main %}
 <header class="day">
   <h1>Sources</h1>
-  <p class="lede">{{ monitor.enabled }} of {{ monitor.total }} are being watched. {% if monitor.state == "idle" %}None has been fetched yet.{% elif monitor.failing %}{{ monitor.failing|length }} failing.{% else %}Last successful fetch {{ monitor.last_ok }}.{% endif %}</p>
+  <p class="lede">{{ monitor.enabled }} of {{ monitor.total }} are being read. {% if monitor.state == "idle" %}None has been fetched yet.{% elif monitor.failing %}{{ monitor.failing|length }} failing.{% else %}Last successful fetch {{ monitor.last_ok }}.{% endif %}</p>
 </header>
 
 {% for fact, title, note in [(true, "Official sources", "Regulators and exchanges. Only these can start a thread or set a date."), (false, "Coverage", "News and community. Attached to threads as context, never as fact.")] %}
-<section aria-labelledby="h-{{ loop.index }}">
+<section class="srcs-sec" aria-labelledby="h-{{ loop.index }}">
   <h2 id="h-{{ loop.index }}">{{ title }}</h2>
   <p class="hint">{{ note }}</p>
   <div class="tscroll">
@@ -20,7 +20,7 @@
       <tr class="st-{{ r.state }}">
         <th scope="row"><a href="{{ r.h.source.url }}" rel="noopener noreferrer" target="_blank">{{ r.h.source.name }}</a><span class="ref">{{ r.h.source.key }}</span></th>
         <td data-label="Status">
-          <span class="state state--{{ {'ok': 'ok', 'error': 'attention', 'idle': 'idle', 'off': 'off'}[r.state] }}"><i aria-hidden="true"></i>{{ {"ok": "Watching", "error": "Failing", "idle": "Waiting for first fetch", "off": "Switched off"}[r.state] }}</span>
+          <span class="state state--{{ {'ok': 'ok', 'error': 'attention', 'idle': 'idle', 'off': 'off'}[r.state] }}"><i aria-hidden="true"></i>{{ {"ok": "Being read", "error": "Not responding", "idle": "Waiting for first fetch", "off": "Switched off"}[r.state] }}</span>
           {% if r.state == "error" and r.h.last_error %}<span class="err">{{ r.h.last_error }}</span>{% endif %}
         </td>
         <td data-label="Checked every">{% if r.h.source.cadence_minutes >= 60 %}{{ (r.h.source.cadence_minutes / 60)|round(1)|string|replace(".0", "") }} h{% else %}{{ r.h.source.cadence_minutes }} min{% endif %}</td>

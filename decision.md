@@ -1161,3 +1161,29 @@ type-to-filter in the entity picker (needs script for 50 items; "Clear all" and 
 added instead), a per-source reason for "switched off" on `/sources` (the reason lives in
 `docs/source-notes.md`, not in the `sources` table, and adding a column changes the §3 DDL), and
 choosing the reader's phase automatically.
+
+### 2026-11-29 IST — D-089 · impl · The pages are rebuilt to the owner's chosen design and palette
+
+**What.** The calendar-led design of D-085 is replaced. The briefing now opens on a count of deadlines,
+a 120-day **timeline** of dates, and a countdown **dial** for the one to act on first, with panes for
+what is new, whether collection is working, and rules with no date. A collapsed guide and a
+first-visit tour (`static/tour.js`) explain the page. The palette is the Visme article's scheme 16,
+"Sleek and Futuristic" (`#2C3532 #106466 #D8B08C #FFCB9B #D2E9E3`); the type is Inter. `month_grids`
+and `horizon_end` are deleted; `horizon_pos`, `month_ticks`, `todo_line` and `kind_word` replace them.
+All of D-088's behaviour is kept. `DESIGN.md` is rewritten to match.
+
+**Why.** The owner judged the first design dated, then chose this direction and this palette from an
+interactive prototype that offered all 50 of the article's schemes. Three things were decided in
+building it for real rather than copying the prototype:
+
+- The prototype's timeline was driven by script. Here a date on the timeline is an ordinary link
+  (`?pick=<id>`) that HTMX swaps in place, so the page still works with scripts off (D-087), and the
+  choice survives a reload and can be shared.
+- The palette has no red. "Soon" is the peach with dark text and a sand edge, because peach alone
+  disappears on the pale ground; warnings use a brown derived from the sand. Urgency is therefore
+  carried by warmth and by words, not by an alarm colour.
+- The tour is the one piece of custom script. It is optional by construction: it only reads the page,
+  remembers a single flag in `localStorage`, and skips any pane the current page does not have.
+
+The wording moved to the reader's vocabulary at the same time ("applies to you", "deadline", "open for
+comments", "story"), because the owner found the earlier labels hard for a first-time user.

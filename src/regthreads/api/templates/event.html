@@ -20,7 +20,7 @@
   </header>
 
   {% if e.needs_review %}
-  <p class="notice">{{ icon("alert") }}<span><strong>Check this one against the original.</strong> {{ e.review_reason or "The extraction was flagged as uncertain." }}</span></p>
+  <p class="notice">{{ icon("alert") }}<span><strong>Check this one against the original notice.</strong> {{ e.review_reason or "The extraction was flagged as uncertain." }}</span></p>
   {% endif %}
 
   <div class="cols">
@@ -92,7 +92,7 @@
       {% endif %}
     </div>
 
-    <aside class="rail">
+    <aside class="rail-col">
       <section class="panel">
         <h2>Original</h2>
         {% if "sample.invalid" in e.url %}

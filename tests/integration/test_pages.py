@@ -44,27 +44,50 @@ def docs(db_engine: Engine) -> Iterator[dict[str, uuid.UUID]]:
         s.merge(EntityType(code="PA", label="Payment Aggregators", regulator="RBI", parent_code="PSO"))
         s.merge(EntityType(code="NBFC", label="Non-Banking Financial Companies", regulator="RBI"))
         source = Source(
-            key=KEY, name="Test source", source_type=SourceType.REGULATOR, issuer="RBI",
-            fetch_kind=FetchKind.RSS, url="https://example.invalid/feed", cadence_minutes=30,
+            key=KEY,
+            name="Test source",
+            source_type=SourceType.REGULATOR,
+            issuer="RBI",
+            fetch_kind=FetchKind.RSS,
+            url="https://example.invalid/feed",
+            cadence_minutes=30,
             expected_max_gap_hours=72,
         )
         s.add(source)
         s.flush()
         common = {
-            "source_id": source.id, "source_type": SourceType.REGULATOR, "issuer": "RBI",
-            "url": "https://example.invalid/doc", "published_at": dt.datetime.now(dt.UTC),
-            "doc_kind": DocKind.CIRCULAR, "change_type": ChangeType.NEW, "content_hash": "x",
+            "source_id": source.id,
+            "source_type": SourceType.REGULATOR,
+            "issuer": "RBI",
+            "url": "https://example.invalid/doc",
+            "published_at": dt.datetime.now(dt.UTC),
+            "doc_kind": DocKind.CIRCULAR,
+            "change_type": ChangeType.NEW,
+            "content_hash": "x",
         }
-        s.add(Event(
-            id=ids["due"], title=TITLE, dedup_key="test:pages:due", reference_number="RBI/2099-00/7001",
-            effective_date=dt.datetime.now(dt.UTC).date() + dt.timedelta(days=3),
-            effective_date_kind=EffectiveDateKind.EXPLICIT, applies_to=["PSO"], verticals=[Vertical.PAYMENTS],
-            summary="Widgets must be reconciled.", **common,
-        ))
-        s.add(Event(
-            id=ids["other"], title="Unrelated securities notice", dedup_key="test:pages:other",
-            verticals=[Vertical.OTHER], **common,
-        ))
+        s.add(
+            Event(
+                id=ids["due"],
+                title=TITLE,
+                dedup_key="test:pages:due",
+                reference_number="RBI/2099-00/7001",
+                effective_date=dt.datetime.now(dt.UTC).date() + dt.timedelta(days=3),
+                effective_date_kind=EffectiveDateKind.EXPLICIT,
+                applies_to=["PSO"],
+                verticals=[Vertical.PAYMENTS],
+                summary="Widgets must be reconciled.",
+                **common,
+            )
+        )
+        s.add(
+            Event(
+                id=ids["other"],
+                title="Unrelated securities notice",
+                dedup_key="test:pages:other",
+                verticals=[Vertical.OTHER],
+                **common,
+            )
+        )
         s.commit()
     yield ids
     with Session(db_engine) as s:
@@ -103,9 +126,9 @@ def test_search_finds_by_reference_number(client: TestClient, docs: dict[str, uu
 def test_reader_profile_marks_and_filters(client: TestClient, docs: dict[str, uuid.UUID]) -> None:
     """§4.7: a document addressed to PSO binds a payment aggregator, and not an NBFC."""
     client.cookies.set("rt_as", "PA")
-    assert "Addressed to you" in client.get("/?q=zebra-crossing").text
+    assert "Applies to you" in client.get("/?q=zebra-crossing").text
     client.cookies.set("rt_as", "NBFC")
-    assert "Not addressed to you" in client.get("/?q=zebra-crossing").text
+    assert "Does not apply to you" in client.get("/?q=zebra-crossing").text
     assert TITLE not in client.get("/?q=zebra-crossing&mine=1").text
 
 
@@ -147,7 +170,7 @@ def test_a_percent_sign_is_searched_literally(client: TestClient, docs: dict[str
 
 
 def test_search_finds_documents_by_who_they_address(client: TestClient, docs: dict[str, uuid.UUID]) -> None:
-    """"payment system operators" appears in no title or summary; it is who the circular is addressed to."""
+    """ "payment system operators" appears in no title or summary; it is who the circular is addressed to."""
     assert TITLE in client.get("/?q=payment+system+operators").text
 
 
@@ -162,3 +185,14 @@ def test_error_pages_keep_the_navigation(client: TestClient, docs: dict[str, uui
     assert page.status_code == 404
     assert "There is nothing at this address." in page.text
     assert 'href="/sources"' in page.text
+
+
+def test_timeline_dial_and_tour_are_on_the_briefing(client: TestClient, docs: dict[str, uuid.UUID]) -> None:
+    page = client.get(f"/?pick={docs['due']}").text
+    assert f'id="node-{docs["due"]}"' in page and 'aria-current="true"' in page
+    assert "days left" in page and "See the full story" in page
+    assert 'id="guide"' in page and "tour.js" in page
+
+
+def test_a_bad_pick_falls_back_to_the_first_date(client: TestClient, docs: dict[str, uuid.UUID]) -> None:
+    assert client.get("/?pick=not-an-id").status_code == 200

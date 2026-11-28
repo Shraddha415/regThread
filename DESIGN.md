@@ -1,62 +1,72 @@
 # Design
 
-The visual system for the RegThreads UI (`src/regthreads/api/templates`, `static/app.css`). Read it
-before adding a page. Product context is in `PRODUCT.md`; the page list and API contract are §7.
+The visual system for the RegThreads UI (`src/regthreads/api/templates`, `static/app.css`,
+`static/tour.js`). Read it before adding a page. Product context is in `PRODUCT.md`; the page list and
+API contract are §7.
 
 ## The idea
 
-A wall calendar. The reader's real question is "by when", so **dates organise every list** and the
-page opens on a three-month calendar instead of a row of metric tiles. Scene: one person at a desk in
-daylight at the start of the working day, so the default is a bright, quiet surface; dark follows the
-system setting.
+Glass panes over a quiet field of colour. One **timeline** of the next 120 days sits at the top of the
+briefing, a **dial** below it counts down to the date the reader should act on first, and everything
+answers to what the reader says their company is. The direction and the palette were chosen by the
+owner from an interactive prototype (decision.md D-089).
 
-## Color: two inks
+## Color: "Sleek and Futuristic"
+
+Five colours, from the Visme article's scheme 16: `#2C3532` `#106466` `#D8B08C` `#FFCB9B` `#D2E9E3`.
 
 | Token | Job |
 |---|---|
-| `--ink`, `--ink-2`, `--ink-3` | All text and every interactive control. A selected filter is solid ink. |
-| `--red`, `--red-wash` | **Only** a date that binds within 30 days, and a failing state. Never decoration, never a button. |
-| `--paper`, `--band`, `--rule`, `--rule-2` | Surface, quiet fill, hairline, control border. Neutrals lean slightly blue. |
-| `--ok`, `--warn`, `--warn-wash` | Source health and "check this against the original" only. |
+| `--ink` `#2C3532`, `--ink-2`, `--ink-3` | Text. Solid `--ink` is also every primary button and selected control. |
+| `--teal` `#106466` | Links, the brand mark, and a date that is **later** than 30 days. |
+| `--soon` `#FFCB9B` with `--soon-edge` `#D8B08C` | A date **within 30 days**. Always carries dark text and a sand edge so it holds on a pale ground. |
+| `--bg`, tinted from `#D2E9E3` | The ground. `--glass` panes sit on it. |
+| `--mute` | A date that does not apply to the reader. |
+| `--sand-ink`, `--sand-wash` | Things to check: a moved deadline, no date yet, a source not responding. Derived from the sand; there is no red in this system. |
 
-Red is withheld from a date that is not addressed to the reader: it turns grey and says so in words.
-Nothing is ever communicated by color alone; every state has a text label.
+Colour is never the only signal: every state also has words ("Applies to you", "Open for comments",
+"No date yet"). Dark mode keeps the same roles on a deep green-black ground.
 
-## Type: one family, two widths
+## Type
 
-Archivo (variable, self-hosted, OFL). UI text at normal width; **date numerals at 66% width, weight
-700**, which is what makes the date gutter read as a calendar. Reference numbers use 88% width, not a
-monospace. Fixed rem scale: 13, 14, 15 (body), 17, 21, 30, and 28 to 56 for date numerals.
-`tabular-nums` is on globally.
+Inter (variable, self-hosted, OFL), one family. Display sizes are tight (`-0.045em`) and heavy (750);
+body is 15px. `tabular-nums` is on globally. Reference numbers stay in the same face.
 
 ## Layout
 
-- **Date gutter.** Every list of documents is a `.slot`: a fixed-width date block on the left, items
-  on the right, a hairline above. Deadlines, the change log and thread timelines all use it.
-- **Calendar.** Real `<table>` month grids, Monday first. A day with a deadline is a link to that
-  slot in the list (`#due-YYYY-MM-DD`).
-- **Rail.** A narrow sticky column for "is it watching?" and the reader's profile. It drops below the
-  content under 60rem.
-- Radius: 6px on controls and chips, 10px on panels. Panels are bordered, never shadowed; the only
-  shadow is on the profile popover.
-- No cards as page structure, no eyebrow labels, no icon tiles, no gradient text.
+- **Top bar.** A floating glass pill: brand, two links, search, monitor status, tour.
+- **Hero.** The count of deadlines in the next 30 days, then who the reader is.
+- **Timeline** (`.horizon`). Each date is a circle carrying the day of the month. Position uses
+  `horizon_pos()`, which gives near dates more room; month ticks use the same function. Choosing a
+  circle is a link (`?pick=`) that HTMX swaps in place, so it works without script.
+- **Panes** (`.grid`). The dial, what is new, monitor health, and undated rules.
+- **Every date ahead** and **Everything published** are date-led lists (`.slot`: date on the left,
+  items on the right), shared with thread timelines.
+- Radius: 28px panes, 14px buttons, full pills for chips and filters. One shadow, tinted teal.
+
+## The guide and the tour
+
+- `#guide` is a collapsed section under the hero: what the product does, three steps, and the words
+  the reader will meet. It is always there.
+- `tour.js` runs once on a first visit (remembered in `localStorage`), spotlighting the real panes one
+  at a time. It can be replayed from the top bar or from the guide, and the page stays usable under
+  it. Nothing else on the page depends on it.
 
 ## Motion
 
-Product UI: state only. Press feedback `scale(0.97)` at 140ms; popover enters from its trigger corner
-in 160ms; a filter change fades the list while it reloads; a slot reached from the calendar flashes
-once. Cross-page view transitions are on. All of it collapses under `prefers-reduced-motion`.
+State only. Press feedback `scale(0.97)`; the picker and tour card ease in over 180–450ms; a filter
+change fades the page while it reloads; the background drifts over 40 seconds. Everything collapses
+under `prefers-reduced-motion`, and the glass falls back to solid under
+`prefers-reduced-transparency`.
 
 ## Words
 
-- Say what the system does not know: "Addressee not extracted", "No effective date found", "Summary
-  pending". Never let unknown read as "does not apply".
-- Distinguish a compliance date from a consultation deadline in the label itself.
-- The reader is "you"; their company's entity types are "who you are".
-- Sample data is announced on every page while `pipeline_state['dev.seed']` exists.
+Plain ones. "Applies to you", not "addressed"; "deadline", not "effective date"; "Open for comments",
+not "consultation"; "story", not "thread"; "Is it working?", not "monitor". Say what the system does
+not know ("Could not tell who it applies to", "No date yet") instead of letting it read as "no".
 
 ## Stack notes
 
-No client framework and no build step (§7). HTMX swaps `#main` when a filter changes; the same form
-works as a plain GET without JavaScript. The profile dialog is the native Popover API. Icons are a
-handful of Tabler outlines inlined in `_ui.html`.
+No client framework and no build step (§7). HTMX swaps `#main`; the profile picker is the native
+Popover API; the tour is one small vanilla script. Icons are a handful of Tabler outlines inlined in
+`_ui.html`.

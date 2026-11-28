@@ -77,23 +77,6 @@ def test_cursor_round_trips_and_rejects_garbage() -> None:
     assert excinfo.value.status_code == 400  # §7: a bad cursor is a 400, not a silent first page
 
 
-def test_horizon_end_crosses_the_year() -> None:
-    assert pages.horizon_end(dt.date(2026, 11, 28)) == dt.date(2027, 1, 31)
-    assert pages.horizon_end(dt.date(2026, 1, 31)) == dt.date(2026, 3, 31)
-
-
-def test_month_grids_mark_today_and_due_days() -> None:
-    today = dt.date(2026, 11, 28)
-    grids = pages.month_grids(today, {dt.date(2026, 12, 14): (2, True), dt.date(2026, 12, 10): (1, False)})
-    assert [first for first, _ in grids] == [dt.date(2026, 11, 1), dt.date(2026, 12, 1), dt.date(2027, 1, 1)]
-    days = {d.date: d for _, weeks in grids for week in weeks for d in week if d.in_month}
-    assert days[today].is_today and not days[today].is_past
-    assert days[dt.date(2026, 11, 27)].is_past
-    assert (days[dt.date(2026, 12, 14)].due, days[dt.date(2026, 12, 14)].binds) == (2, True)
-    assert (days[dt.date(2026, 12, 10)].due, days[dt.date(2026, 12, 10)].binds) == (1, False)
-    assert all(len(week) == 7 for _, weeks in grids for week in weeks)  # Monday-first, whole weeks
-
-
 def _event(**kw: object) -> SimpleNamespace:
     base = {
         "effective_date": dt.date(2027, 1, 21),
@@ -130,7 +113,43 @@ def test_phase_note_says_whose_date_the_headline_is_and_what_follows() -> None:
     assert pages.phase_note(_event()) is None  # type: ignore[arg-type]
 
 
-def test_the_first_month_starts_at_the_current_week() -> None:
-    """Weeks wholly in the past are dropped so a phone's first screen is not a spent month."""
-    first_month_weeks = pages.month_grids(dt.date(2026, 11, 28), {})[0][1]
-    assert first_month_weeks[0][0].date == dt.date(2026, 11, 23)
+def test_horizon_pos_is_monotonic_and_stays_on_the_track() -> None:
+    """Near dates get more room, but a later date is never drawn left of an earlier one."""
+    points = [pages.horizon_pos(d) for d in (0, 1, 7, 30, 60, 120, 400)]
+    assert points == sorted(points)
+    assert points[0] == 2.4 and points[-1] == 98.0
+    assert pages.horizon_pos(30) > 30 / 120 * 100  # the first month takes more than a quarter of the line
+
+
+def test_month_ticks_use_the_same_scale_as_the_dates() -> None:
+    today = dt.date(2026, 11, 28)
+    ticks = pages.month_ticks(today)
+    assert [first for first, _ in ticks] == [
+        dt.date(2026, 12, 1),
+        dt.date(2027, 1, 1),
+        dt.date(2027, 2, 1),
+        dt.date(2027, 3, 1),
+    ]
+    assert all(pos == pages.horizon_pos((first - today).days) for first, pos in ticks)
+
+
+def test_todo_line_prefers_a_key_change_then_the_first_sentence() -> None:
+    assert pages.todo_line(SimpleNamespace(key_changes=["Cap at 50 a day"], summary="Long text.")) == "Cap at 50 a day"  # type: ignore[arg-type]
+    assert pages.todo_line(SimpleNamespace(key_changes=[], summary="First thing. Second thing.")) == "First thing."  # type: ignore[arg-type]
+    assert pages.todo_line(SimpleNamespace(key_changes=[], summary=None)) is None  # type: ignore[arg-type]
+
+
+def test_kind_word_speaks_the_readers_language() -> None:
+    base = {
+        "is_fact_source": True,
+        "doc_kind": pages.DocKind.CIRCULAR,
+        "needs_review": False,
+        "effective_date": None,
+        "change_type": None,
+    }
+    kind = lambda **kw: pages.kind_word(SimpleNamespace(**{**base, **kw}))  # type: ignore[arg-type]  # noqa: E731
+    assert kind(is_fact_source=False) == "News"
+    assert kind(doc_kind=pages.DocKind.DRAFT) == "Open for comments"
+    assert kind(needs_review=True) == "No date yet"
+    assert kind(change_type=pages.ChangeType.EXTENSION) == "Deadline moved"
+    assert kind() == "Circular"
