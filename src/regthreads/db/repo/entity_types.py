@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, true, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -52,3 +52,22 @@ def list_all(session: Session) -> list[EntityType]:
 
 def codes(session: Session) -> set[str]:
     return set(session.execute(select(EntityType.code)).scalars())
+
+
+def trigram_code(session: Session, phrase: str, minimum: float = 0.85) -> str | None:
+    """§5.3 step 4: the entity whose alias is most `pg_trgm`-similar to ``phrase``, if ≥ ``minimum``.
+
+    Lives here, not in `extract/rules`, because the rules are pure and SQL belongs to the repo layer
+    (findings F052/F054); the runner hands this to `applies_to` as a callback.
+    """
+    aliases = func.unnest(EntityType.aliases).table_valued("alias").render_derived()
+    similarity = func.similarity(aliases.c.alias, phrase)
+    row = session.execute(
+        select(EntityType.code)
+        .select_from(EntityType)
+        .join(aliases, true())
+        .where(similarity >= minimum)
+        .order_by(similarity.desc())
+        .limit(1)
+    ).first()
+    return str(row[0]) if row else None
