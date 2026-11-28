@@ -29,7 +29,8 @@ from regthreads.extract.llm import runner as llm_runner
 from regthreads.extract.llm import thread_summary
 from regthreads.extract.llm.client import call_llm
 from regthreads.extract.rules import runner as rules_runner
-from regthreads.link import citations, pairing, similarity, threads
+from regthreads.ist import IST
+from regthreads.link import citations, companies, pairing, similarity, threads
 from regthreads.logging import get_logger
 from regthreads.parse import runner as parse_runner
 from regthreads.settings import Settings, get_settings
@@ -59,6 +60,18 @@ class TickReport:
         return out
 
 
+def _digest_stage(session: Session, settings: Settings | None) -> StageReport:
+    """Catch-up: build today's digest if the digest hour has passed and it does not exist yet. The 08:00 cron job
+    (`scheduler.digest_job`) is the normal path; this covers a scheduler that was down at 08:00."""
+    from regthreads.digest import service
+
+    settings = settings or get_settings()
+    now = dt.datetime.now(dt.UTC)
+    if now.astimezone(IST).hour < settings.digest_hour_ist:
+        return StageReport("digest", counts={"built": 0}, note="before the digest hour")
+    return service.run(session, now=now, settings=settings).stage
+
+
 def tick(
     *,
     data_dir: Path | None = None,
@@ -67,6 +80,7 @@ def tick(
     llm_caller: llm_runner.Caller | None = None,
     llm_limit: int = 50,
     embedder: Embedder | None = None,
+    with_digest: bool = False,
 ) -> TickReport:
     root = data_dir or get_settings().data_dir
     report = TickReport()
@@ -93,9 +107,12 @@ def tick(
     )
     stage("embed", lambda s: embed_runner.run(s, embedder=embedder, settings=settings))
     stage("link_citations", citations.run)
+    stage("link_companies", companies.run)
     stage("announcement_pairing", pairing.run)
     stage("similarity_links", similarity.run)
     stage("thread", threads.run)
+    if with_digest:
+        stage("digest", lambda s: _digest_stage(s, settings))
     stage(
         "thread_summary",
         lambda s: thread_summary.run(s, settings=settings, caller=llm_caller or call_llm, limit=llm_limit),

@@ -97,6 +97,7 @@ warn_return_any = true
 module = [
   "feedparser.*",
   "lxml.*",
+  "markdown.*",
   "trafilatura.*",
   "litellm.*",
   "fastembed.*",

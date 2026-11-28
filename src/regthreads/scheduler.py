@@ -22,7 +22,7 @@ from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
 from regthreads.config_loader import ConfigError, load_config
-from regthreads.fetch.base import registered_keys
+from regthreads.fetch.base import get_adapter
 from regthreads.fetch.http import PoliteClient
 from regthreads.ist import IST
 from regthreads.logging import get_logger
@@ -56,11 +56,37 @@ def fetch_job(source_key: str) -> None:
         log.exception("scheduler.fetch_failed", source=source_key)
 
 
+def digest_job() -> None:
+    """§2.4: 08:00 IST daily. The same service function `regthreads digest` calls."""
+    from regthreads.db.engine import session
+    from regthreads.digest import service
+
+    try:
+        with session() as s:
+            service.run(s)
+    except Exception:
+        log.exception("scheduler.digest_failed")
+
+
+def run_requests_job() -> None:
+    """`POST /sources/{key}/run` only records a request (§7); this poll, every 60 s, performs it."""
+    from regthreads.db.engine import session
+    from regthreads.db.repo import pipeline_state
+
+    try:
+        with session() as s:
+            requests = pipeline_state.take_source_runs(s)
+        for request in requests:
+            fetch_job(request["key"])
+    except Exception:
+        log.exception("scheduler.run_requests_failed")
+
+
 def tick_job() -> None:
     from regthreads import pipeline
 
     try:
-        pipeline.tick()
+        pipeline.tick(with_digest=True)  # catches up a digest the 08:00 job missed
     except Exception:
         log.exception("scheduler.tick_failed")
 
@@ -90,6 +116,33 @@ def npci_trigger(timezone: str | tzinfo = IST) -> OrTrigger:
     )
 
 
+def bse_trigger(timezone: str | tzinfo = IST) -> OrTrigger:
+    """§2.4: every 20 min 09:00-20:00 IST Mon-Fri, every 2 hours otherwise."""
+    return OrTrigger(
+        [
+            CronTrigger(day_of_week="mon-fri", hour="9-19", minute="0,20,40", timezone=timezone),
+            CronTrigger(hour="*/2", minute="0", timezone=timezone),
+        ]
+    )
+
+
+def hourly_trigger(timezone: str | tzinfo = IST, every_hours: int = 1) -> CronTrigger:
+    """§2.4: editorial and Reddit hourly, newsroom every 2 hours."""
+    return CronTrigger(hour=f"*/{every_hours}" if every_hours > 1 else "*", minute="0", timezone=timezone)
+
+
+def trigger_for(source: object, timezone: str | tzinfo) -> OrTrigger | CronTrigger:
+    kind = getattr(source, "source_type", "")
+    issuer = getattr(source, "issuer", "")
+    if kind == "exchange":
+        return bse_trigger(timezone)
+    if kind == "company":
+        return hourly_trigger(timezone, 2)
+    if kind in ("editorial", "community"):
+        return hourly_trigger(timezone)
+    return npci_trigger(timezone) if issuer == "NPCI" else fetch_trigger(timezone)
+
+
 def build_scheduler() -> BlockingScheduler:
     """The scheduler with §2.4's Phase 1 jobs registered (not started)."""
     settings = get_settings()
@@ -102,11 +155,16 @@ def build_scheduler() -> BlockingScheduler:
     except ConfigError:
         log.exception("scheduler.config_invalid")
         sources = []
-    adapters = set(registered_keys())
     for source in sources:
-        if source.enabled and source.issuer in PHASE_1_ISSUERS and source.key in adapters:
-            trigger = npci_trigger(settings.tz) if source.issuer == "NPCI" else fetch_trigger(settings.tz)
-            scheduler.add_job(fetch_job, trigger, args=[source.key], id=f"fetch:{source.key}")
+        if source.enabled and get_adapter(source.key) is not None:
+            scheduler.add_job(fetch_job, trigger_for(source, settings.tz), args=[source.key], id=f"fetch:{source.key}")
+    scheduler.add_job(
+        digest_job,
+        CronTrigger(hour=settings.digest_hour_ist, minute=0, timezone=settings.tz),
+        id="digest",
+        name="daily digest",
+    )
+    scheduler.add_job(run_requests_job, IntervalTrigger(seconds=60), id="source.run_requests", name="run requests")
     scheduler.add_job(
         tick_job, IntervalTrigger(minutes=settings.pipeline_tick_minutes), id="pipeline.tick", name="pipeline tick"
     )
