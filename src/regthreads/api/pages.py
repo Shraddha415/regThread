@@ -26,8 +26,10 @@ from fastapi.templating import Jinja2Templates
 from regthreads import __version__
 from regthreads.db.engine import session
 from regthreads.db.models import ChangeType, DocKind, EffectiveDateKind, EntityType, Event, RunStatus, Thread, Vertical
+from regthreads.db.repo import embeddings as embeddings_repo
 from regthreads.db.repo import entity_types, events, llm, pipeline_state, sources, threads
 from regthreads.db.repo.events import EventFilter
+from regthreads.embed import model as embed_model
 from regthreads.settings import get_settings
 
 HERE = Path(__file__).parent
@@ -224,6 +226,17 @@ templates.env.filters.update(
 )
 
 
+def search_ids(s: Any, q: str) -> tuple[uuid.UUID, ...]:
+    """The vector half of the hybrid search (§7), or nothing when there are no embeddings or no model, in which
+    case the UI search is keyword-only exactly as before."""
+    if len(q.strip()) < 2 or embeddings_repo.count(s) == 0:
+        return ()
+    embedder = embed_model.query_embedder()
+    if embedder is None:
+        return ()
+    return events.vector_ids_for_ui(s, embedder.embed_query(q.strip()))
+
+
 def _tz() -> ZoneInfo:
     return ZoneInfo(get_settings().tz)
 
@@ -352,6 +365,7 @@ def briefing(request: Request) -> HTMLResponse:
                 if len(needle) >= 2 and (needle == code.lower() or needle in t.label.lower() or needle in t.aliases)
             ),
             needs_review=review,
+            q_ids=search_ids(s, q),
         )
 
         horizon = today + dt.timedelta(days=HORIZON_DAYS)

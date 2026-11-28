@@ -22,8 +22,10 @@ from regthreads.api.errors import ApiError
 from regthreads.api.pages import covering_codes
 from regthreads.db.engine import session
 from regthreads.db.models import ChangeType, DocKind, Event, RetentionPolicy, SourceType, Vertical
+from regthreads.db.repo import embeddings as embeddings_repo
 from regthreads.db.repo import entity_types as entity_types_repo
 from regthreads.db.repo import events as events_repo
+from regthreads.embed import model as embed_model
 from regthreads.ist import ist_day_bounds
 
 router = APIRouter(prefix="/api/v1", tags=["events"])
@@ -299,12 +301,10 @@ def search(
     start, end = _bounds(since, until)
     verticals = _choice(vertical, {m.value for m in Vertical}, "vertical")
     with session() as s:
-        rows = events_repo.api_search(
-            s, q.strip(), since=start, until=end, verticals=verticals, issuers=tuple(issuer or ()), limit=limit
-        )
-        # §7's RRF contribution of the full-text half: 1 / (60 + rank). Phase 3 adds the vector half.
-        return SearchPage(
-            items=[
-                SearchHit(event=summary_of(e), score=1.0 / (60 + rank), matched="fts") for rank, e in enumerate(rows, 1)
-            ]
-        )
+        vector = None
+        if embeddings_repo.count(s) > 0 and (embedder := embed_model.query_embedder()) is not None:
+            vector = embedder.embed_query(q.strip())  # the query side of the asymmetric model (V13)
+        f = events_repo.ApiFilter(since=start, until=end, verticals=verticals, issuers=tuple(issuer or ()))
+        hits = events_repo.hybrid_search(s, q.strip(), vector, f, limit=limit)
+        # §7 / F073: Reciprocal Rank Fusion over the full-text and vector lists; keyword-only without embeddings.
+        return SearchPage(items=[SearchHit(event=summary_of(h.event), score=h.score, matched=h.matched) for h in hits])

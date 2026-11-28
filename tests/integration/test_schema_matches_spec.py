@@ -64,6 +64,10 @@ def test_no_unexpected_tables(db_engine: Engine, spec_sql: str) -> None:
     assert actual <= expected, f"unexpected tables: {sorted(actual - expected)}"
 
 
+#: The one documented departure from §3.1 (ADR 0001, migration 0002): labels appended to an enum.
+DOCUMENTED_ENUM_ADDITIONS = {"alert_kind": ["merge_refused"]}
+
+
 def test_enum_types_have_exactly_the_spec_labels(db_engine: Engine, spec_sql: str) -> None:
     expected = {
         name: [v.strip().strip("'") for v in values.replace("\n", " ").split(",")]
@@ -81,7 +85,8 @@ def test_enum_types_have_exactly_the_spec_labels(db_engine: Engine, spec_sql: st
         actual = {r[0]: list(r[1]) for r in rows}
     for name, labels in expected.items():
         assert name in actual, f"enum type {name} is missing"
-        assert actual[name] == labels, f"enum {name}: expected {labels}, got {actual[name]}"
+        wanted = labels + DOCUMENTED_ENUM_ADDITIONS.get(name, [])
+        assert actual[name] == wanted, f"enum {name}: expected {wanted}, got {actual[name]}"
 
 
 def test_every_spec_index_exists(db_engine: Engine, spec_sql: str) -> None:

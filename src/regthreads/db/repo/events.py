@@ -19,6 +19,7 @@ from regthreads.db.models import (
     EffectiveDateKind,
     Event,
     EventCompany,
+    EventEmbedding,
     EventLink,
     ExtractionStatus,
     RawDocument,
@@ -42,6 +43,8 @@ class EventFilter:
     q: str = ""
     #: Entity codes whose name matches ``q``, so "NBFC" finds what is addressed to NBFCs.
     q_codes: tuple[str, ...] = ()
+    #: Events the vector half of a hybrid search found (§7); empty when no embeddings exist.
+    q_ids: tuple[uuid.UUID, ...] = ()
     needs_review: bool = False
 
 
@@ -80,6 +83,7 @@ def _conditions(f: EventFilter) -> list[ColumnElement[bool]]:
                 Event.search_tsv.bool_op("@@")(func.websearch_to_tsquery("english", f.q)),
                 Event.reference_number.icontains(f.q, autoescape=True),
                 Event.applies_to.overlap(list(f.q_codes)) if f.q_codes else false(),
+                Event.id.in_(f.q_ids) if f.q_ids else false(),
             )
         )
     return conds
@@ -323,3 +327,69 @@ def retention_and_text(session: Session, event_id: uuid.UUID) -> tuple[Retention
         .where(Event.id == event_id)
     ).first()
     return (row[0], row[1]) if row else None
+
+
+# ===========================================================================  hybrid search (§7)
+RRF_K = 60
+RRF_DEPTH = 50
+#: A nearest-neighbour query always returns *something*; below this cosine it is noise, not a match.
+VECTOR_MIN_COSINE = 0.5
+
+
+@dataclass(frozen=True)
+class Hit:
+    event: Event
+    score: float
+    matched: str  # "fts" | "vector" | "both"
+
+
+def _fts_ids(session: Session, q: str, f: ApiFilter, depth: int) -> list[uuid.UUID]:
+    query = func.websearch_to_tsquery("english", q)
+    stmt = (
+        select(Event.id)
+        .where(Event.search_tsv.bool_op("@@")(query), *_api_conditions(f))
+        .order_by(func.ts_rank_cd(Event.search_tsv, query).desc(), Event.published_at.desc(), Event.id.desc())
+        .limit(depth)
+    )
+    return list(session.execute(stmt).scalars())
+
+
+def _vector_ids(session: Session, vector: list[float], f: ApiFilter, depth: int) -> list[uuid.UUID]:
+    distance = EventEmbedding.embedding.cosine_distance(vector)
+    stmt = (
+        select(Event.id)
+        .join(EventEmbedding, EventEmbedding.event_id == Event.id)
+        .where((1 - distance) >= VECTOR_MIN_COSINE, *_api_conditions(f))
+        .order_by(distance, Event.id)
+        .limit(depth)
+    )
+    return list(session.execute(stmt).scalars())
+
+
+def hybrid_search(
+    session: Session, q: str, vector: list[float] | None, f: ApiFilter, *, limit: int
+) -> list[Hit]:
+    """§7 / F073: Reciprocal Rank Fusion, ``score = sum 1/(60 + rank)`` over the full-text list and the vector
+    list (50 candidates each, ranks start at 1, a missing rank contributes nothing, filters apply to both lists
+    before ranking). Ties: newest ``published_at``, then highest id. With no ``vector`` (no embeddings, or no model)
+    it is keyword-only and ``matched`` is ``fts``."""
+    fts = _fts_ids(session, q, f, RRF_DEPTH)
+    vec = _vector_ids(session, vector, f, RRF_DEPTH) if vector is not None else []
+    score: dict[uuid.UUID, float] = {}
+    for ranking in (fts, vec):
+        for rank, ident in enumerate(ranking, start=1):
+            score[ident] = score.get(ident, 0.0) + 1.0 / (RRF_K + rank)
+    events = by_ids(session, set(score))
+    order = sorted(score, key=str, reverse=True)  # three stable passes: id desc, then newest, then best score
+    order.sort(key=lambda i: events[i].published_at, reverse=True)
+    order.sort(key=lambda i: score[i], reverse=True)
+    out = []
+    for ident in order[:limit]:
+        matched = "both" if ident in fts and ident in vec else ("fts" if ident in fts else "vector")
+        out.append(Hit(events[ident], score[ident], matched))
+    return out
+
+
+def vector_ids_for_ui(session: Session, vector: list[float] | None, depth: int = 20) -> tuple[uuid.UUID, ...]:
+    """The ids the UI search adds to its keyword matches (the vector half of the hybrid)."""
+    return tuple(_vector_ids(session, vector, ApiFilter(), depth)) if vector is not None else ()

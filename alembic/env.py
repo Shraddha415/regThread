@@ -16,8 +16,9 @@ from regthreads.settings import get_settings
 
 config = context.config
 
+# disable_existing_loggers=False: running migrations in-process (tests) must not silence the app loggers.
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # settings.py is the only reader of the environment. `%` must be escaped because Alembic passes this
 # value through configparser, which treats it as interpolation syntax.
