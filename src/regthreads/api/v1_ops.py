@@ -18,6 +18,7 @@ from regthreads import features
 from regthreads.api.errors import ApiError
 from regthreads.api.v1 import EventDetail, _uuid, event_detail
 from regthreads.api.v1_threads import require_write_key
+from regthreads.config_loader import load_holidays
 from regthreads.db.engine import session
 from regthreads.db.repo import digests as digests_repo
 from regthreads.db.repo import entity_types as entity_types_repo
@@ -27,7 +28,9 @@ from regthreads.db.repo import pipeline_state
 from regthreads.db.repo import reviews as reviews_repo
 from regthreads.db.repo import sources as sources_repo
 from regthreads.db.repo import stats as stats_repo
+from regthreads.db.repo import threads as threads_repo
 from regthreads.eval import metrics
+from regthreads.health import staleness
 from regthreads.ist import ist_midnight, to_ist_date
 
 router = APIRouter(prefix="/api/v1", tags=["ops"])
@@ -120,20 +123,17 @@ class SourceList(BaseModel):
 
 
 def _health(s: Any, h: sources_repo.SourceHealth, now: dt.datetime) -> SourceHealth:
-    failures, until = sources_repo.load_breaker(h.source)
-    gap = dt.timedelta(hours=h.source.expected_max_gap_hours)
-    newest = h.last_new_item_at or h.last_run_at
-    stale = h.source.enabled and newest is not None and now - newest > gap
+    status = staleness.evaluate(h, now, load_holidays().dates)  # the same §8.2 computation the health run uses
     return SourceHealth(
         last_run_at=h.last_run_at,
         last_run_status=h.last_status.value if h.last_status else None,
         last_success_at=h.last_success_at,
         last_new_item_at=h.last_new_item_at,
         items_new_24h=stats_repo.items_new_since(s, h.source, now - dt.timedelta(hours=24)),
-        consecutive_errors=failures,
-        degraded_until=until,
-        is_stale=bool(stale),
-        stale_since=(newest + gap) if stale and newest else None,
+        consecutive_errors=status.consecutive_errors,
+        degraded_until=status.degraded_until,
+        is_stale=status.stale,
+        stale_since=status.stale_since,
         expected_max_gap_hours=h.source.expected_max_gap_hours,
     )
 
@@ -243,6 +243,22 @@ def set_feature(key: str, body: FeatureIn) -> FeatureRow:
         except features.UnknownFeature:
             raise ApiError(404, "not_found", "No such feature switch.") from None
         return FeatureRow(key=f.key, label=f.label, description=f.description, enabled=body.enabled)
+
+
+# --------------------------------------------------------------------------- thread confirmation (§11.4)
+class Confirmed(BaseModel):
+    thread_id: str
+    newly_confirmed: bool
+
+
+@router.post("/threads/{thread_id}/confirm", response_model=Confirmed, dependencies=[Depends(require_write_key)])
+def confirm_thread(thread_id: str) -> Confirmed:
+    """A person has read this thread against its sources and found it correct; `threads backtest` counts these."""
+    ident = _uuid(thread_id)
+    with session() as s:
+        if threads_repo.get(s, ident) is None:
+            raise ApiError(404, "not_found", "No such thread.")
+        return Confirmed(thread_id=str(ident), newly_confirmed=pipeline_state.confirm_thread(s, str(ident)))
 
 
 # --------------------------------------------------------------------------- review

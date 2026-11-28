@@ -23,3 +23,8 @@ documented addition" (`DOCUMENTED_ENUM_ADDITIONS` in `tests/integration/test_sch
   to include it; until then this ADR is the record.
 - The migration is additive and safe to run on a populated database. The downgrade rebuilds the type and
   deletes `merge_refused` alerts.
+
+## Update (Phase 4, D-138)
+
+SYSTEM_DESIGN §3.1 now lists `merge_refused`, so the spec and the database agree; the schema test asserts the
+document lists it while `0001_initial.py` still does not.

@@ -144,7 +144,8 @@ def test_every_switch_is_in_exactly_one_settings_group() -> None:
     grouped = [key for _id, _title, keys in features.GROUPS for key in keys]
     assert sorted(grouped) == sorted(f.key for f in features.REGISTRY)
     assert [title for _id, title, _ in features.GROUPS] == [
-        "Collecting", "Reading documents", "Understanding them", "Connecting them", "Telling you about it", "The interface",
+        "Collecting", "Reading documents", "Understanding them", "Connecting them", "Telling you about it", "Keeping watch",
+        "The interface",
     ]  # fmt: skip
 
 

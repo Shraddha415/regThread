@@ -88,45 +88,41 @@ data/              raw documents (gitignored)
 
 ## Current phase
 
-**Phase 4 — Company, news and community layers; the digest; review; Settings** (§12). Built and tested **offline
-only**: no site was fetched, no model was called (neither the LLM nor the embedding model), nothing was emailed or
-sent to Telegram, Tesseract is not installed. The Phase 1 live DoD is still unmet.
+**Phases 0-5 are code-complete and tested offline.** The build is finished; what is left is running it against the
+real world, which needs things only the owner can supply. About 1,700 tests pass (`ruff`, `mypy` and `pytest` green).
+Decisions: `decision.md` D-001 … D-161; operating guide: `docs/runbook.md`.
 
-Built, with tests (`decision.md` D-090 … D-150):
+**Code-complete and tested offline** (fakes, `httpx.MockTransport`, saved or synthetic fixtures):
 
-- Phases 1-3: RBI/SEBI/NPCI fetch (NPCI synthetic + disabled), parse + OCR seam, rules, citations, LLM extraction
-  with budget, evaluation harness, embeddings, hybrid search, pairing/similarity/threads, thread API
-- adapters `editorial`, `newsroom`, `reddit` (`fetch/adapters/feeds.py`) and `bse`: non-`full` sources are ingested in
-  memory, the keyword gate runs first, the article body is never written to disk or `raw_documents.text` (a test scans
-  every column for a marker), Reddit's `author` is never parsed; BSE raises `FieldDrift` on a changed response.
-  BSE, NPCI and all Reddit sources stay `enabled: false` and are tested on invented fixtures under
-  `tests/fixtures/*/synthetic/`; the four editorial fixtures are real saved feeds
-- §5.8 light extraction at fetch time (budgeted, logged as `extract_light`), applied by the llm stage;
-  `mentions_issuers` added to the extraction schema
-- `link/companies.py` (§6.4), `company_response` and the LLM-mention clauses of `implements`/`reports_on`; exchange and
-  company posts are *attachers* that never merge threads (D-143)
-- `digest/{build,render,send,service}.py`: one row per IST date, injectable SMTP/Telegram senders, per-channel
-  delivery, everything external escaped; CLI `digest [--dry-run] [--date]`, `sources discover-newsrooms` (never run)
-- API: `/digests`, `/digests/{date|latest}`, `/sources`, `/sources/{key}/health`, `POST /sources/{key}/run` (records
-  the request; the scheduler's 60-second poll runs it), `/stats`, `POST /events/{id}/review`, `/features`,
-  `PUT /features/{key}`, `/feed.xml`; writes need `X-API-Key` and are refused when none is configured
-- UI: `/digests`, `/digests/{date}`, `/review`, `/settings` (all switches in groups, sources read-only)
-- switches `news_layer`, `community_layer`, `company_layer`, `digest`, `digest_email`, `digest_telegram`, `atom_feed`,
-  `guided_tour`; `pipeline.tick` gains `link_companies`; the scheduler gains the 08:00 IST digest job
+- fetch for RBI, SEBI, NPCI (synthetic), editorial, newsroom, Reddit (synthetic) and BSE (synthetic); parse and the OCR
+  seam; rules extraction; LLM extraction, the light pass and the budget; embeddings and hybrid search; citations,
+  pairing, similarity, company and attacher edges; threads with guardrails, rebuild and split
+- the digest, the Atom feed, the API (`/api/v1/*`), the UI (briefing, event, thread, sources, digests, review, settings)
+- health (§8.2): business-hours staleness with `config/holidays.yaml`, fetch_error, circuit_open, budget (warning and
+  exhausted are separate alerts), parse_failure, alert delivery through injectable senders; the §2.5 failure semantics
+- backfill tooling: RBI archive postback traversal, `backfill`, `extract batch-submit|batch-poll`, the `sequential`
+  backend, `scripts/backfill.sh` (off unless the `backfill` switch is on); prune; `eval freshness`; `threads backtest`
+  with refused merges and confirmations; 25 feature switches
+- CI (ruff, mypy, migrations round trip, pytest against Postgres), README, runbook, ADRs 0001-0005
 
-**Not done / still unverified:**
+**Has never run against the real world.** Each of these is built and tested only against fakes:
 
-- **Nothing has run against a real source, model, mail server or Telegram bot.** Every test uses fakes and synthetic
-  or saved fixtures. The BSE field names, the Reddit and newsroom feeds, and all thresholds are untuned.
-- No `newsroom_*` source is configured: the adapter exists, but which company feeds to watch is for the owner
-  (`sources discover-newsrooms <page>` prints candidates once network use is allowed).
-- `thread_reviews` (§11.4) is not built; `events.supersedes_event_id` is never written (F083); Phase 5's health
-  stage, alerts for circuit-open/parse failure, and business-hours staleness are not built.
-- Phase 1/2 leftovers: live DoD, index pagination, V5/V6/V7.
+| Not yet run | What the owner must supply |
+|---|---|
+| Live fetching of any source (RBI, SEBI, NPCI, BSE, news, Reddit); `sources probe`; the selectors and field names are from saved pages or synthetic fixtures | `CONTACT_EMAIL`; NPCI needs a retry from an Indian IP (V7); the BSE Terms-of-Use ruling (V8); a Reddit OAuth decision (an ADR) |
+| A real LLM: extraction, the light pass, thread summaries; JSON mode, prices, region (V12/V16) | `LLM_MODEL` and Vertex AI (or another provider) credentials, then `regthreads llm probe` |
+| The real embedding model and every similarity and thread threshold in `config/linking.yaml` | one-time `regthreads embed --download` with network; real data and `threads backtest` to tune them |
+| Email and Telegram delivery of the digest and alerts | `SMTP_*`, `DIGEST_EMAIL_TO`, `TELEGRAM_*` |
+| OCR with real Tesseract (the seam is tested with a fake) | Tesseract installed in the runtime image and a scanned sample |
+| The backfill (RBI postback with a reused viewstate, the sequential LLM run, cost and duration) | everything above, then a deliberate run of `scripts/backfill.sh` (estimate: up to ~$20) |
+| Gold-set accuracy numbers (`eval run`: 90% on effective date and applies-to) | someone to label ~100 items (`scripts/label_gold.py`); the shipped gold file is empty |
+| Capture freshness, cross-regulator thread coverage and monthly spend as measured criteria (`eval freshness`, `threads backtest`) | a live week of running |
+| The holiday list | RBI's "Bank Holidays" copied into `config/holidays.yaml` (V15) |
+| Saving anything from the Review and Settings pages | an `API_KEY` in `.env` |
 
-Blocked on the owner: `CONTACT_EMAIL`; model credentials and `LLM_MODEL` (V12/V16); the BSE ruling (V8); Reddit
-OAuth (an ADR); an `API_KEY` before Review/Settings can save anything; SMTP and Telegram settings before the digest is
-delivered anywhere; someone to label the gold set; a one-time `regthreads embed --download` with network access.
+Also not done: `events.supersedes_event_id` is never written (F083); no UI button to confirm a thread (CLI and API only);
+the `vertex` and `anthropic` batch backends are stubs (§5.6 VERIFY); no `newsroom_*` source is configured (which company
+feeds to watch is for the owner); Phase 1/2 leftovers (index pagination beyond the archive tool, V5/V6/V7).
 
-First live steps, in order: `db upgrade` → `sources sync` → `sources probe rbi_notifications` →
-`fetch rbi_notifications` → `embed --download` → `pipeline tick` → `digest --dry-run` → `threads backtest`.
+First live steps, in order: `db upgrade` → `sources sync` → `sources probe --all` → `llm probe` → `embed --download` →
+`fetch rbi_notifications` → `pipeline tick` → `digest --dry-run` → `eval freshness` → `threads backtest`.

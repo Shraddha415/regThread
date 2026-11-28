@@ -1919,3 +1919,108 @@ the four editorial fixtures are the real saved feeds. BSE field drift raises `Fi
 events. `sources discover-newsrooms` exists (it prints the RSS/Atom links a page advertises) and was never run; only
 its HTML parsing is tested. The integration conftest now also truncates `digests`, `gold_items` and `alerts`, which
 have no foreign key to `sources` and had been surviving between tests.
+
+### 2026-11-29 IST — D-151 · fix · The budget warning and the exhausted alert have different fingerprints (resolves D-070's note)
+
+**What.** `alerts` fingerprints are `kind:key:ist-date`. Budget alerts now carry a key: `warning` (health run, spend
+at 80% of the daily cap), `exhausted` (a stage stopped at the cap, or the health run sees the cap spent) or
+`no_pricing`. Before, both used `-`, so a warning at 80% suppressed the exhaustion alert for the rest of the day. A
+test raises both on the same day and a third attempt on either is a no-op. `budget.alert_key(exc)` is the one place
+that maps a stop to its key; the llm stage, the light pass and the thread-summary stage all use it.
+
+### 2026-11-29 IST — D-152 · design · The hourly health run (§8.2)
+
+**What.** `health/staleness.py` is pure: `business_hours_between` / `business_deadline` (Mon-Fri 09:00-19:00 IST,
+holidays skipped) and `evaluate(SourceHealth, now, holidays) -> SourceStatus`, used by the run, `/api/v1/sources` and
+the `/sources` page so the three cannot disagree. Regulators and exchanges use working hours, everything else wall
+clock. `health/runner.py` raises, once per kind, source and IST date: `circuit_open` (breaker failures >= 5 or
+`degraded_until` in the future; the trip itself alerts from the driver, the run re-alerts each IST day while open),
+`fetch_error` (no good run for 3 cadences, or never a good one), `staleness`, `budget` (above), `parse_failure`
+(events failed with `parse_failed`; same fingerprint as the parse stage's own alert, so one a day). A source that has
+never run is not stale and a disabled one is never checked. It then delivers unsent alerts. `merge_refused` and
+`digest_failure` are raised where they happen and delivered by the same path.
+
+**Judgement calls.** (1) The 3x-cadence `fetch_error` rule is the spec's, applied literally; sources whose real schedule
+is slower overnight than their cadence (NPCI: hourly cadence, three-hourly at night) could alert falsely at night, and
+the first live week will show whether it needs a floor. (2) Alerts carry only `sent_at`, so delivery is "sent once any
+channel took it": a failed channel is retried next hour only while no other channel delivered. (3) An alert about a
+failed alert is never raised, to avoid a loop. (4) Alerts are not auto-resolved (`resolved_at` stays NULL): nothing reads
+it yet.
+
+### 2026-11-29 IST — D-153 · config · `config/holidays.yaml` ships empty
+
+**What.** `holidays: {2026: []}` with a comment that the real RBI list is an owner item (V15) and that nothing was
+invented. `load_holidays()` validates `{year: [dates]}` and that every date falls in its year; a missing file means no
+holidays. An empty list is correct for staleness; it only counts public holidays as working days (tested).
+
+### 2026-11-29 IST — D-154 · impl · §2.5 failure semantics, where each lives
+
+**What.** Five consecutive fetch errors open the breaker (existing, D-042) and the driver now raises one
+`circuit_open` alert at the run that trips it; later runs return `degraded` without a request (tested: five failing runs,
+one alert, no request on the sixth). A parse is attempted three times (counter on `raw_documents`, F038), then the events
+are `failed` with reason `parse_failed` and one `parse_failure` alert a day (tested). Schema-invalid output after the
+repair retry leaves the event `rules_done` and flagged, and budget exhaustion is a clean stop with one alert: both were
+built and tested in Phase 2 and are referenced, not duplicated, in `test_phase5.py`.
+
+### 2026-11-29 IST — D-155 · impl · `PoliteClient.post`
+
+**What.** The RBI circular index archive is an ASP.NET postback (source-notes V3), so the backfill needs a form POST.
+`get` and `post` are thin wrappers over `request(method, ...)`; robots.txt, spacing, retries, the size cap and the
+breaker are the GET path's. A POST with an allow-list is refused (redirects cannot be re-sent safely); no source uses an
+allow-list. Adapters still do I/O only through the client.
+
+### 2026-11-29 IST — D-156 · design · Refused merges and thread confirmations need no new table
+
+**What.** *Refused merges:* a refused merge is a `thread_merges` row with `reason.refused = true` (D-070's suggestion),
+written once per (survivor, absorbed) pair from both the incremental assignment and `threads rebuild`;
+`merges_for` excludes them, and the backtest counts them instead of counting alerts. *`thread_reviews`:* §11.4 says "a
+`confirmed_at` column in a small `thread_reviews` table". The need is a few dozen confirmations read only by the
+backtest, so they are kept in `pipeline_state['thread.reviews']` as `{thread_id: confirmed_at}` (no migration, no ADR),
+written by `regthreads threads confirm <id>` and `POST /api/v1/threads/{id}/confirm` (key required). The backtest prints
+each multi-issuer thread as confirmed or UNCONFIRMED, a count per month, and "months with at least one confirmed
+cross-regulator thread: N of M". There is no UI button for it. If thread confirmations ever need reviewer names or
+history, that is the moment for a table.
+
+### 2026-11-29 IST — D-157 · design · Backfill tooling (never run)
+
+**What.** `fetch/archive.py`: `postback_form` (every hidden field back, `hdnYear` = year, `hdnMonth` = 0, the hidden
+submit button) and `RbiCircularIndexArchiveAdapter` (GET the index, then one POST per year, deduplicated). The
+form is built from the saved real page; whether the server accepts a reused viewstate is unverified. SEBI and NPCI have
+no verified archive (NPCI answers 403, V7), so no URL was guessed: `backfill` of those is a normal fetch of the
+listing they serve and `--year` is refused for them. `fetch/backfill.py` runs the ordinary driver, so deduplication,
+retention and politeness are the live path's and a repeat creates nothing. `extract/llm/batch.py`: the `BatchBackend`
+interface, the `sequential` backend (the normal extraction stage, oldest first, throttled to `LLM_BACKFILL_RPM`, under
+the budget, with `--daily-budget` applied to a copy of the settings for that run only) and `vertex`/`anthropic` stubs
+that raise `NotVerified` with instructions (§5.6 VERIFY). Each submit leaves an `llm_batches` row. CLI: `backfill`,
+`extract batch-submit`, `extract batch-poll`, `scripts/backfill.sh`. The `backfill` switch is **off by default** and
+the only registry switch that is; the CLI refuses without it.
+
+### 2026-11-29 IST — D-158 · ops · Prune and the evaluation commands
+
+**What.** `prune` deletes `fetch_runs` older than 90 days except each source's newest run, newest run with HTTP
+validators and newest good run with a listing hash (the three things the next fetch reads: deleting them would turn every
+source's next fetch unconditional). It never touches raw documents, so gold-pinned ones are safe by construction
+(tested). Nightly 03:30 IST, `regthreads prune`, switch `prune`. `eval freshness --days N` is §11.3 (p50/p95/max, count
+over 6 h, PASS/FAIL, exit 1 on fail or an empty window, which is reported as "not a pass"); `threads backtest` gained
+confirmed counts and refused-merge rows (D-156).
+
+### 2026-11-29 IST — D-159 · docs · ADR numbering, CI, runbook
+
+**What.** BLUEPRINT §9 names ADRs 0001-0004 (postgres single store, rules before LLM, threads on strong edges,
+retention), but `0001` was already the `merge_refused` ADR, so they are `0002`-`0005`. CI already ran ruff, mypy and
+pytest against the Postgres service (which migrates to head in `conftest`); it now also upgrades, downgrades to base and
+upgrades again explicitly. `docs/runbook.md` and the README quickstart were written from the code only.
+
+### 2026-11-29 IST — D-160 · test · Integration cleanup covers every table the pipeline writes
+
+**What.** The truncation in `tests/integration/conftest.py` cascaded from `sources`, but `digests`, `gold_items`,
+`alerts`, `llm_calls` and `llm_batches` have no foreign key to it and `pipeline_state` keys were listed by hand. Leftover
+rows made budget and alert tests depend on test order. All are now cleared, plus the `source.run_requests` and
+`thread.reviews` keys.
+
+### 2026-11-29 IST — D-161 · impl · New switches
+
+**What.** `health_checks` (the hourly run), `alerts_email`, `alerts_telegram` (each channel separately), `prune`, and
+`backfill` (default off). Each has a test that turns it off and sees the part skip; the Settings page shows them in a new
+"Keeping watch" group (backfill under "Collecting", the alert channels under "Telling you about it"). Health is its own
+`:05` job; the tick only runs it with `with_health` / `pipeline tick --health`.

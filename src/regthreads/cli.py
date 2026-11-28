@@ -468,6 +468,137 @@ def threads_backtest(since: str = typer.Option("2025-09-01", help="Root publishe
         typer.echo(threads.backtest(s, day).render(day))
 
 
+@eval_app.command("freshness")
+def eval_freshness(days: int = typer.Option(30, min=1, help="Look at documents captured in the last N days.")) -> None:
+    """How long after publication RBI and NPCI documents were captured (§11.3). Exit 1 unless it passes."""
+    from regthreads.db.engine import session
+    from regthreads.eval import freshness
+
+    with session() as s:
+        report = freshness.measure(s, days)
+    typer.echo(report.render())
+    if not report.passed:
+        raise typer.Exit(code=1)
+
+
+@threads_app.command("confirm")
+def threads_confirm(thread_id: str = typer.Argument(..., help="A multi-issuer thread you have checked.")) -> None:
+    """Record that a person confirmed a thread is correct; `threads backtest` counts these."""
+    import uuid
+
+    from regthreads.db.engine import session
+    from regthreads.db.repo import pipeline_state
+    from regthreads.db.repo import threads as threads_repo
+
+    try:
+        ident = uuid.UUID(thread_id)
+    except ValueError as exc:
+        raise typer.BadParameter("not a thread id") from exc
+    with session() as s:
+        if threads_repo.get(s, ident) is None:
+            typer.secho("no such thread", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=1)
+        typer.echo("confirmed" if pipeline_state.confirm_thread(s, str(ident)) else "already confirmed")
+
+
+@app.command("health")
+def health_command() -> None:
+    """The hourly health run once (§8.2): staleness, breaker, budget, parse failures, then alert delivery."""
+    from regthreads.db.engine import session
+    from regthreads.health import runner
+
+    with session() as s:
+        typer.echo(runner.run(s).summary())
+
+
+@app.command("prune")
+def prune_command() -> None:
+    """Delete fetch history older than 90 days, keeping each source's latest rows (§3.3)."""
+    from regthreads.db.engine import session
+    from regthreads.maintenance import prune
+
+    with session() as s:
+        typer.echo(prune.run(s).summary())
+
+
+def _backfill_gate() -> None:
+    from regthreads import features
+    from regthreads.db.engine import session
+
+    with session() as s:
+        if not features.is_enabled(s, "backfill"):
+            message = "the 'backfill' switch is off: `regthreads features enable backfill` first"
+            typer.secho(message, fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=1)
+
+
+@app.command("backfill")
+def backfill_command(
+    key: str = typer.Argument(..., help="Source key, e.g. rbi_circular_index."),
+    years: list[int] = typer.Option([], "--year", help="Archive year to walk (repeat for several). RBI index only."),
+) -> None:
+    """Pull a source's history through the normal driver (§12 Phase 5). Off unless the 'backfill' switch is on."""
+    from regthreads.fetch import backfill
+    from regthreads.fetch.service import make_client
+
+    settings = get_settings()
+    try:
+        with make_client() as client:
+            report = backfill.run(key, client=client, data_dir=settings.data_dir, years=years or None)
+    except backfill.BackfillRefused as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"{key}: {report.status}, {report.items_seen} seen, {report.items_new} new")
+    if report.status == "error":
+        raise typer.Exit(code=1)
+
+
+@extract_app.command("batch-submit")
+def extract_batch_submit(
+    limit: int = typer.Option(500, min=1, help="Most documents in this batch."),
+    daily_budget: float | None = typer.Option(None, "--daily-budget", min=0, help="USD cap for this run only."),
+) -> None:
+    """Extract with the LLM_BATCH_BACKEND backend, oldest first (§5.6 backfill). Off unless 'backfill' is on."""
+    from regthreads.db.engine import session
+    from regthreads.extract.llm import batch
+
+    _backfill_gate()
+    settings = get_settings()
+    if daily_budget is not None:
+        settings = settings.model_copy(update={"llm_daily_budget_usd": daily_budget})
+    try:
+        backend = batch.get_backend(settings.llm_batch_backend)
+        with session() as s:
+            sub = backend.submit(s, settings, limit=limit)
+    except batch.NotVerified as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    note = f" [{sub.note}]" if sub.note else ""
+    typer.echo(f"batch {sub.batch_id} ({backend.name}): {sub.request_count} document(s){note}")
+
+
+@extract_app.command("batch-poll")
+def extract_batch_poll() -> None:
+    """Check every batch still in progress and apply the finished ones (§5.6)."""
+    from regthreads.db.engine import session
+    from regthreads.db.repo import llm as llm_repo
+    from regthreads.extract.llm import batch
+
+    _backfill_gate()
+    settings = get_settings()
+    try:
+        with session() as s:
+            pending = llm_repo.batches(s, "in_progress")
+            for row in pending:
+                done = batch.get_backend(row.backend).poll(s, row)
+                typer.echo(f"batch {row.id} ({row.backend}): {'ended' if done else 'still in progress'}")
+            if not pending:
+                typer.echo(f"no batch in progress (backend {settings.llm_batch_backend})")
+    except batch.NotVerified as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+
 @sources_app.command("discover-newsrooms")
 def sources_discover_newsrooms(
     urls: list[str] = typer.Argument(..., help="Newsroom or press pages to scan for RSS/Atom links."),
@@ -512,11 +643,11 @@ def digest_command(
 
 
 @pipeline_app.command("tick")
-def pipeline_tick() -> None:
+def pipeline_tick(health: bool = typer.Option(False, "--health", help="Also run the health checks (§8.2).")) -> None:
     """parse → rules → citations, once (§2.2). Reports which stages ran."""
     from regthreads import pipeline
 
-    report = pipeline.tick()
+    report = pipeline.tick(with_health=health)
     for line in report.lines():
         typer.echo(line)
     if not report.ok:

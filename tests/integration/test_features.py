@@ -31,11 +31,12 @@ def test_the_registry_describes_every_switch_in_plain_english() -> None:
         "fetch", "parse", "extract_rules", "link_citations", "ocr", "llm_extraction", "relevance_gate",
         "embeddings", "similarity_links", "announcement_pairing", "threading", "thread_summaries",
         "news_layer", "community_layer", "company_layer", "digest", "digest_email", "digest_telegram",
-        "atom_feed", "guided_tour",
+        "atom_feed", "guided_tour", "health_checks", "alerts_email", "alerts_telegram", "prune", "backfill",
     ]  # fmt: skip
     for feature in features.REGISTRY:
         assert feature.label and feature.description and not feature.description.endswith("..")
-        assert feature.default is True  # a fresh install does everything
+        # a fresh install does everything, except the one thing that spends money and hammers sites
+        assert feature.default is (feature.key != "backfill")
 
 
 def test_unknown_keys_are_refused(clean_db: Engine) -> None:
@@ -76,6 +77,11 @@ def test_a_switch_persists_in_one_pipeline_state_row_and_merges(clean_db: Engine
             ("digest_telegram", True),
             ("atom_feed", True),
             ("guided_tour", True),
+            ("health_checks", True),
+            ("alerts_email", True),
+            ("alerts_telegram", True),
+            ("prune", True),
+            ("backfill", False),
         ]
         rows = s.execute(select(func.count()).select_from(PipelineState).where(PipelineState.key == "features")).scalar_one()
         assert rows == 1

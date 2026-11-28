@@ -82,6 +82,30 @@ def run_requests_job() -> None:
         log.exception("scheduler.run_requests_failed")
 
 
+def health_job() -> None:
+    """§2.4: hourly at :05. Source staleness, the breaker, the budget and parse failures, then alert delivery."""
+    from regthreads.db.engine import session
+    from regthreads.health import runner
+
+    try:
+        with session() as s:
+            runner.run(s)
+    except Exception:
+        log.exception("scheduler.health_failed")
+
+
+def prune_job() -> None:
+    """§3.3: fetch history older than 90 days, daily at 03:30 IST."""
+    from regthreads.db.engine import session
+    from regthreads.maintenance import prune
+
+    try:
+        with session() as s:
+            prune.run(s)
+    except Exception:
+        log.exception("scheduler.prune_failed")
+
+
 def tick_job() -> None:
     from regthreads import pipeline
 
@@ -163,6 +187,12 @@ def build_scheduler() -> BlockingScheduler:
         CronTrigger(hour=settings.digest_hour_ist, minute=0, timezone=settings.tz),
         id="digest",
         name="daily digest",
+    )
+    scheduler.add_job(
+        health_job, CronTrigger(minute=5, timezone=settings.tz), id="health", name="health checks"
+    )
+    scheduler.add_job(
+        prune_job, CronTrigger(hour=3, minute=30, timezone=settings.tz), id="prune", name="prune fetch history"
     )
     scheduler.add_job(run_requests_job, IntervalTrigger(seconds=60), id="source.run_requests", name="run requests")
     scheduler.add_job(

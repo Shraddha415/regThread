@@ -240,7 +240,7 @@ def test_with_a_zero_cap_the_stage_exits_cleanly_and_writes_exactly_one_budget_a
         runner.run(s, settings=capped, caller=fake)
         alerts = list(s.execute(select(Alert)).scalars())
         assert len(alerts) == 1 and alerts[0].kind == AlertKind.BUDGET and "daily" in alerts[0].message
-        assert alerts[0].fingerprint.startswith("budget:-:")
+        assert alerts[0].fingerprint.startswith("budget:exhausted:")
         assert s.execute(select(func.count()).select_from(LlmCall)).scalar_one() == 0
 
 

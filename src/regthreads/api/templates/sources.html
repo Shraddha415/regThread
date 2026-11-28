@@ -22,6 +22,11 @@
         <td data-label="Status">
           <span class="state state--{{ {'ok': 'ok', 'error': 'attention', 'idle': 'idle', 'off': 'off'}[r.state] }}"><i aria-hidden="true"></i>{{ {"ok": "Being read", "error": "Not responding", "idle": "Waiting for first fetch", "off": "Switched off"}[r.state] }}</span>
           {% if r.state == "error" and r.h.last_error %}<span class="err">{{ r.h.last_error }}</span>{% endif %}
+          {% if r.state != "off" %}
+          {% if r.st.circuit_open %}<span class="err">Paused after {{ r.st.consecutive_errors }} failures in a row{% if r.until %}, until {{ r.until }}{% endif %}.</span>
+          {% elif r.st.consecutive_errors %}<span class="err">{{ r.st.consecutive_errors }} failure{{ "s" if r.st.consecutive_errors != 1 }} in a row.</span>{% endif %}
+          {% if r.st.stale %}<span class="err">Nothing new since {{ r.since }}, longer than expected.</span>{% endif %}
+          {% endif %}
         </td>
         <td data-label="Checked every">{% if r.h.source.cadence_minutes >= 60 %}{{ (r.h.source.cadence_minutes / 60)|round(1)|string|replace(".0", "") }} h{% else %}{{ r.h.source.cadence_minutes }} min{% endif %}</td>
         <td data-label="Last checked">{{ r.ran if r.state != "off" else "not checked" }}</td>

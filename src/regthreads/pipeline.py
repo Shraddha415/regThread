@@ -29,6 +29,7 @@ from regthreads.extract.llm import runner as llm_runner
 from regthreads.extract.llm import thread_summary
 from regthreads.extract.llm.client import call_llm
 from regthreads.extract.rules import runner as rules_runner
+from regthreads.health import runner as health_runner
 from regthreads.ist import IST
 from regthreads.link import citations, companies, pairing, similarity, threads
 from regthreads.logging import get_logger
@@ -81,6 +82,7 @@ def tick(
     llm_limit: int = 50,
     embedder: Embedder | None = None,
     with_digest: bool = False,
+    with_health: bool = False,
 ) -> TickReport:
     root = data_dir or get_settings().data_dir
     report = TickReport()
@@ -117,6 +119,8 @@ def tick(
         "thread_summary",
         lambda s: thread_summary.run(s, settings=settings, caller=llm_caller or call_llm, limit=llm_limit),
     )
+    if with_health:  # normally its own hourly job at :05 (scheduler.health_job); this is for `pipeline tick --health`
+        stage("health", lambda s: health_runner.run(s, settings=settings))
 
     if report.ok:
         with session_factory() as s:

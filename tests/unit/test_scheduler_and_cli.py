@@ -41,7 +41,7 @@ def test_the_scheduler_registers_a_job_per_phase_1_source_and_the_tick() -> None
     jobs = {job.id: job for job in scheduler.build_scheduler().get_jobs()}
     assert set(jobs) == {
         "fetch:rbi_notifications", "fetch:rbi_press_releases", "fetch:rbi_circular_index", "fetch:rbi_drafts",
-        "fetch:sebi_rss", "pipeline.tick", "digest", "source.run_requests",
+        "fetch:sebi_rss", "pipeline.tick", "digest", "source.run_requests", "health", "prune",
         "fetch:editorial_entrackr", "fetch:editorial_medianama", "fetch:editorial_finshots", "fetch:editorial_et",
     }  # fmt: skip
     assert jobs["fetch:sebi_rss"].args == ("sebi_rss",)

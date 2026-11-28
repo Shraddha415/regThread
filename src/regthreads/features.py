@@ -117,6 +117,32 @@ REGISTRY: tuple[Feature, ...] = (
         "Show the first-visit tour",
         "Offer the short guided tour of the briefing page the first time someone opens it.",
     ),
+    Feature(
+        "health_checks",
+        "Check that the sources are healthy",
+        "Every hour, look for sources that stopped delivering, a tripped breaker, spent budget or failed parsing.",
+    ),
+    Feature(
+        "alerts_email",
+        "Email alerts",
+        "Send new alerts by email. Without mail settings it only reports that it is not set up.",
+    ),
+    Feature(
+        "alerts_telegram",
+        "Telegram alerts",
+        "Send new alerts to Telegram. Without bot settings it only reports that it is not set up.",
+    ),
+    Feature(
+        "prune",
+        "Clear old fetch history",
+        "Delete fetch records older than 90 days, always keeping each source's latest one.",
+    ),
+    Feature(
+        "backfill",
+        "Allow a historical backfill",
+        "Permit the archive and bulk-extraction commands. Off until someone decides to spend the time and money.",
+        default=False,
+    ),
 )
 _BY_KEY = {f.key: f for f in REGISTRY}
 
@@ -150,7 +176,7 @@ def set_enabled(session: Session, key: str, enabled: bool) -> Feature:
 
 #: Settings-page grouping, in the order a reader thinks of the work (owner's request).
 GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("collecting", "Collecting", ("fetch", "news_layer", "community_layer", "company_layer")),
+    ("collecting", "Collecting", ("fetch", "news_layer", "community_layer", "company_layer", "backfill")),
     ("reading", "Reading documents", ("parse", "ocr")),
     ("understanding", "Understanding them", ("extract_rules", "relevance_gate", "llm_extraction", "embeddings")),
     (
@@ -158,7 +184,12 @@ GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Connecting them",
         ("link_citations", "announcement_pairing", "similarity_links", "threading", "thread_summaries"),
     ),
-    ("telling", "Telling you about it", ("digest", "digest_email", "digest_telegram", "atom_feed")),
+    (
+        "telling",
+        "Telling you about it",
+        ("digest", "digest_email", "digest_telegram", "alerts_email", "alerts_telegram", "atom_feed"),
+    ),
+    ("upkeep", "Keeping watch", ("health_checks", "prune")),
     ("interface", "The interface", ("guided_tour",)),
 )
 

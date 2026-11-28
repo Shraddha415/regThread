@@ -24,6 +24,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from regthreads import __version__, features
+from regthreads.config_loader import load_holidays
 from regthreads.db.engine import session
 from regthreads.db.models import ChangeType, DocKind, EffectiveDateKind, EntityType, Event, RunStatus, Thread, Vertical
 from regthreads.db.repo import digests as digests_repo
@@ -32,6 +33,7 @@ from regthreads.db.repo import entity_types, events, llm, pipeline_state, review
 from regthreads.db.repo.events import EventFilter
 from regthreads.digest.render import body_html
 from regthreads.embed import model as embed_model
+from regthreads.health import staleness
 from regthreads.settings import get_settings
 
 HERE = Path(__file__).parent
@@ -490,9 +492,13 @@ def sources_page(request: Request) -> HTMLResponse:
     tz, now = _tz(), dt.datetime.now(dt.UTC)
     with session() as s:
         ctx = _base(request, s, now, tz)
+        holidays = load_holidays().dates
         rows = [
             {
                 "h": h,
+                "st": (st := staleness.evaluate(h, now, holidays)),
+                "since": st.stale_since.astimezone(tz).strftime("%-d %b, %H:%M") if st.stale_since else None,
+                "until": st.degraded_until.astimezone(tz).strftime("%-d %b, %H:%M") if st.degraded_until else None,
                 "ran": ago(h.last_run_at, now),
                 "new": ago(h.last_new_item_at, now),
                 "state": (

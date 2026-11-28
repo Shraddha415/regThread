@@ -52,7 +52,13 @@ jobs:
       - name: mypy
         run: uv run mypy src
 
-      - name: pytest
+      - name: migrations (upgrade, downgrade to base, upgrade again)
+        run: |
+          uv run regthreads db upgrade
+          uv run regthreads db downgrade base
+          uv run regthreads db upgrade
+
+      - name: pytest (unit + integration against the postgres service)
         run: uv run pytest -q
 
       - name: pip-audit

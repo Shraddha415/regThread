@@ -29,6 +29,7 @@ from regthreads.db.models import (
     ThreadStatus,
 )
 from regthreads.db.repo import citations as citations_repo
+from regthreads.db.repo import threads as repo
 from regthreads.link import threads as th
 from tests.integration.factories import make_event, make_source
 
@@ -151,9 +152,11 @@ def test_a_merge_that_would_exceed_the_cap_is_refused_and_alerted(world) -> None
     assert thread_of(s, bridge).id == ta  # joined its strongest neighbour (0.95 > 0.85)
     (alert,) = s.execute(select(Alert)).scalars().all()
     assert alert.kind == AlertKind.MERGE_REFUSED and "cap 3" in alert.message
-    assert s.execute(select(func.count()).select_from(ThreadMerge)).scalar_one() == 0
-    th.run(s, cfg=cap3)  # a re-run neither merges nor duplicates the alert
+    assert s.execute(select(func.count()).select_from(ThreadMerge)).scalar_one() == 1  # the refusal, logged (D-156)
+    assert repo.count_refused_merges(s) == 1 and repo.merges_for(s, ta) == []  # ... and it is not a merge
+    th.run(s, cfg=cap3)  # a re-run neither merges nor duplicates the alert or the refusal row
     assert s.execute(select(func.count()).select_from(Alert)).scalar_one() == 1
+    assert repo.count_refused_merges(s) == 1
 
 
 def test_an_extension_moves_the_current_date_but_never_the_roots_own(world) -> None:  # type: ignore[no-untyped-def]
@@ -420,7 +423,7 @@ def test_the_backtest_report_counts_multi_issuer_threads_and_oversized_ones(worl
     assert list(report.by_month) == ["2026-09"] and report.by_month["2026-09"][0].issuers == ["RBI", "SEBI"]
     text = report.render(dt.date(2026, 8, 1))
     assert "2026-09: 1 multi-issuer thread(s)" in text and "pending references unresolved: 0" in text
-    assert "must still be confirmed by a person" in text
+    assert "UNCONFIRMED" in text and "months with at least one confirmed cross-regulator thread: 0 of 1" in text
     assert th.backtest(s, dt.date(2027, 1, 1)).by_month == {}
 
 
