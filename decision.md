@@ -1168,7 +1168,8 @@ choosing the reader's phase automatically.
 a 120-day **timeline** of dates, and a countdown **dial** for the one to act on first, with panes for
 what is new, whether collection is working, and rules with no date. A collapsed guide and a
 first-visit tour (`static/tour.js`) explain the page. The palette is the Visme article's scheme 16,
-"Sleek and Futuristic" (`#2C3532 #106466 #D8B08C #FFCB9B #D2E9E3`); the type is Inter. `month_grids`
+"Sleek and Futuristic" (`#2C3532 #106466 #D8B08C #FFCB9B #D2E9E3`); the type is Hanken Grotesk
+(the prototype used Inter; it was replaced as too widely used to give the product a face of its own). `month_grids`
 and `horizon_end` are deleted; `horizon_pos`, `month_ticks`, `todo_line` and `kind_word` replace them.
 All of D-088's behaviour is kept. `DESIGN.md` is rewritten to match.
 

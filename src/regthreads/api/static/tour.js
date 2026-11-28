@@ -19,13 +19,19 @@
   function place() {
     if (step < 0) return;
     const el = STEPS[step][0] && $(STEPS[step][0]), spot = $("spot"), tip = $("tip");
+    /* The scrim covers the screen; the hole is the second ring of this polygon. Same point count every
+       time, so the browser can glide the hole from one pane to the next. */
+    const hole = (x1, y1, x2, y2) => {
+      const p = v => Math.round(v) + "px";
+      spot.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${p(x1)} ${p(y1)}, ${p(x1)} ${p(y2)}, ${p(x2)} ${p(y2)}, ${p(x2)} ${p(y1)}, ${p(x1)} ${p(y1)})`;
+    };
     if (!el) {
-      Object.assign(spot.style, { top: "50%", left: "50%", width: "0px", height: "0px" });
+      hole(innerWidth / 2, innerHeight / 2, innerWidth / 2, innerHeight / 2);
       tip.style.top = ""; tip.style.bottom = "calc(50% - 110px)";
       return;
     }
     const r = el.getBoundingClientRect(), pad = 8, need = tip.offsetHeight + 28;
-    Object.assign(spot.style, { top: r.top - pad + "px", left: r.left - pad + "px", width: r.width + pad * 2 + "px", height: r.height + pad * 2 + "px" });
+    hole(r.left - pad, r.top - pad, r.right + pad, r.bottom + pad);
     if (innerHeight - r.bottom >= need) { tip.style.bottom = ""; tip.style.top = Math.min(r.bottom + 18, innerHeight - need + 10) + "px"; }
     else if (r.top >= need) { tip.style.bottom = ""; tip.style.top = Math.max(10, r.top - need + 8) + "px"; }
     else { tip.style.top = ""; tip.style.bottom = "14px"; }

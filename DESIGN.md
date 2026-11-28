@@ -29,7 +29,7 @@ Colour is never the only signal: every state also has words ("Applies to you", "
 
 ## Type
 
-Inter (variable, self-hosted, OFL), one family. Display sizes are tight (`-0.045em`) and heavy (750);
+Hanken Grotesk (variable, self-hosted, OFL), one family. Display sizes are tight (`-0.035em`) and heavy (760);
 body is 15px. `tabular-nums` is on globally. Reference numbers stay in the same face.
 
 ## Layout
