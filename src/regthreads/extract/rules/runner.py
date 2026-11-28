@@ -15,6 +15,7 @@ addressee block (F059). Phase 2's LLM pass clears them when it fills the gap.
 from __future__ import annotations
 
 import datetime as dt
+import re
 import uuid
 from collections.abc import Mapping
 from typing import Any
@@ -54,6 +55,20 @@ def _without_references(text: str) -> str:
     for ref in reversed(refs.find_refs(text)):
         text = text[: ref.start] + " " * (ref.end - ref.start) + text[ref.end :]
     return text
+
+
+_SUPERSESSION = re.compile(r"in\s+supersession\s+of\s+(?P<tail>.{0,400})", re.IGNORECASE | re.DOTALL)
+
+
+def _superseded(text: str) -> list[str]:
+    """§6.1 `supersedes`: the references named after "in supersession of" (the first one or two are enough:
+    the phrase is followed by the document it replaces, then ordinary prose)."""
+    out: list[str] = []
+    for m in _SUPERSESSION.finditer(text):
+        for ref in refs.find_refs(m["tail"][:300])[:2]:
+            if ref.canonical not in out:
+                out.append(ref.canonical)
+    return out
 
 
 def _field(source: str, confidence: float, alt: list[Any] | None = None, **extra: Any) -> dict[str, Any]:
@@ -103,6 +118,7 @@ def process(
         if target and target.canonical not in {c.canonical for c in found.cited}:
             found.cited.append(target)
     values["references_out"] = [c.canonical for c in found.cited]
+    patch["supersedes"] = _superseded(text)
     patch["citations"] = [
         {
             "ref": c.canonical,

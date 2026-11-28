@@ -25,6 +25,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
+from regthreads.db.models import LinkType
 from regthreads.db.repo import companies as companies_repo
 from regthreads.db.repo import entity_types as entity_types_repo
 from regthreads.db.repo import sources as sources_repo
@@ -168,8 +169,85 @@ class CitationThresholds(_Strict):
     cited_date_tolerance_days: int = Field(default=3, ge=0)
 
 
+def _unit(v: float) -> float:
+    if not 0.0 <= v <= 1.0:
+        raise ValueError(f"must be between 0 and 1, got {v}")
+    return v
+
+
+class EdgeThresholds(_Strict):
+    supersedes_confidence: float = 0.90
+    implements_confidence: float = 0.80
+    reports_on_confidence: float = 0.65
+
+    _v = field_validator("*")(_unit)
+
+
+class PairingThresholds(_Strict):
+    window_days: int = Field(default=3, ge=0)
+    min_title_jaccard: float = 0.5
+    announces_confidence: float = 0.85
+
+    _v = field_validator("min_title_jaccard", "announces_confidence")(_unit)
+
+
+class SimilarityThresholds(_Strict):
+    neighbours: int = Field(default=20, gt=0)
+    window_days: int = Field(default=30, ge=0)
+    similar_cosine_min: float = 0.80
+    similar_cosine_max: float = 0.95
+    similar_confidence_min: float = 0.40
+    similar_confidence_max: float = 0.60
+    reports_on_cosine_min: float = 0.78
+    reports_on_confidence: float = 0.45
+    discusses_cosine_min: float = 0.80
+    discusses_confidence: float = 0.35
+
+    @model_validator(mode="after")
+    def _ranges(self) -> SimilarityThresholds:
+        for name in type(self).model_fields:
+            if name not in ("neighbours", "window_days"):
+                _unit(getattr(self, name))
+        if self.similar_cosine_max <= self.similar_cosine_min:
+            raise ValueError("similar_cosine_max must exceed similar_cosine_min")
+        if self.similar_confidence_max < self.similar_confidence_min:
+            raise ValueError("similar_confidence_max must not be below similar_confidence_min")
+        return self
+
+
+class ThreadThresholds(_Strict):
+    strong_min_confidence: float = 0.8
+    max_members: int = Field(default=60, gt=1)
+    settled_after_days: int = Field(default=90, gt=0)
+    second_thread_min_confidence: float = 0.6
+    leaf_attach_min_confidence: dict[str, float] = Field(
+        default_factory=lambda: {"default": 0.45, "discusses": 0.35, "reports_on": 0.45}
+    )
+    summary_max_per_day: int = Field(default=1, gt=0)
+
+    @model_validator(mode="after")
+    def _ranges(self) -> ThreadThresholds:
+        _unit(self.strong_min_confidence)
+        _unit(self.second_thread_min_confidence)
+        if "default" not in self.leaf_attach_min_confidence:
+            raise ValueError("leaf_attach_min_confidence needs a `default`")
+        known = {m.value for m in LinkType}
+        for key, value in self.leaf_attach_min_confidence.items():
+            if key != "default" and key not in known:
+                raise ValueError(f"leaf_attach_min_confidence: {key!r} is not a link_type")
+            _unit(value)
+        return self
+
+    def leaf_threshold(self, link_type: str) -> float:
+        return self.leaf_attach_min_confidence.get(link_type, self.leaf_attach_min_confidence["default"])
+
+
 class LinkingFile(_Strict):
     citations: CitationThresholds = Field(default_factory=CitationThresholds)
+    edges: EdgeThresholds = Field(default_factory=EdgeThresholds)
+    pairing: PairingThresholds = Field(default_factory=PairingThresholds)
+    similarity: SimilarityThresholds = Field(default_factory=SimilarityThresholds)
+    threads: ThreadThresholds = Field(default_factory=ThreadThresholds)
 
 
 def load_linking(config_dir: Path | None = None) -> LinkingFile:

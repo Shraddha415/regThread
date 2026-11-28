@@ -20,8 +20,8 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from regthreads import features
-from regthreads.config_loader import CitationThresholds, load_linking
-from regthreads.db.models import ChangeType, Event, LinkOrigin, LinkType
+from regthreads.config_loader import CitationThresholds, EdgeThresholds, load_linking
+from regthreads.db.models import ChangeType, DocKind, Event, LinkOrigin, LinkType
 from regthreads.db.repo import citations as repo
 from regthreads.db.repo import pipeline_state
 from regthreads.logging import get_logger
@@ -88,6 +88,65 @@ def _typed_edge(session: Session, citing: Event, counts: _Counts) -> None:
         counts.edges += 1
 
 
+MASTER_KINDS = (DocKind.MASTER_DIRECTION, DocKind.MASTER_CIRCULAR)
+
+
+def _link(
+    session: Session,
+    citing: Event,
+    ref: str,
+    target_id: Any,
+    target_issuer: str,
+    confidence: float,
+    match: str,
+    counts: _Counts,
+    *,
+    was_pending: bool = False,
+) -> None:
+    """The edges one resolved citation produces (§6.1): ``cites`` (``reports_on`` for a non-fact item),
+    ``implements`` when NPCI cites RBI, and ``supersedes`` when the document says so or is a master document."""
+    edges = load_edges()
+    evidence: dict[str, Any] = {"ref": ref, "match": match}
+    if was_pending:
+        evidence["was_pending"] = True
+    primary = LinkType.CITES if citing.is_fact_source else LinkType.REPORTS_ON
+    primary_conf = confidence if citing.is_fact_source else edges.reports_on_confidence
+    created = [repo.upsert_link(session, citing.id, target_id, primary, primary_conf, LinkOrigin.RULE, evidence)]
+    if citing.is_fact_source:
+        if citing.issuer == "NPCI" and target_issuer == "RBI":
+            created.append(
+                repo.upsert_link(
+                    session,
+                    citing.id,
+                    target_id,
+                    LinkType.IMPLEMENTS,
+                    edges.implements_confidence,
+                    LinkOrigin.RULE,
+                    evidence,
+                )
+            )
+        says_supersedes = (
+            ref in set((citing.extraction_meta or {}).get("supersedes", [])) or citing.doc_kind in MASTER_KINDS
+        )
+        if says_supersedes and target_issuer == citing.issuer:
+            created.append(
+                repo.upsert_link(
+                    session,
+                    citing.id,
+                    target_id,
+                    LinkType.SUPERSEDES,
+                    edges.supersedes_confidence,
+                    LinkOrigin.RULE,
+                    evidence,
+                )
+            )
+    counts.edges += sum(1 for c in created if c)
+
+
+def load_edges() -> EdgeThresholds:
+    return load_linking().edges
+
+
 def _resolve_event(session: Session, event: Event, cfg: CitationThresholds, counts: _Counts) -> None:
     info = _cited_info(event)
     for ref in event.references_out:
@@ -105,16 +164,7 @@ def _resolve_event(session: Session, event: Event, cfg: CitationThresholds, coun
                 counts.pending += 1
             continue
         target, confidence = hit
-        if repo.upsert_link(
-            session,
-            event.id,
-            target.event_id,
-            LinkType.CITES,
-            confidence,
-            LinkOrigin.RULE,
-            {"ref": ref, "match": target.how},
-        ):
-            counts.edges += 1
+        _link(session, event, ref, target.event_id, target.issuer, confidence, target.how, counts)
         repo.mark_resolved(session, event.id, ref, target.event_id)
     _typed_edge(session, event, counts)
 
@@ -123,16 +173,19 @@ def _resolve_waiting_for(session: Session, arrived: Event, cfg: CitationThreshol
     """A document with aliases ``A`` has arrived: every pending citation naming one of them resolves."""
     aliases = repo.aliases_of(session, arrived.id)
     for pending in repo.open_pending(session, aliases):
-        if repo.upsert_link(
-            session,
-            pending.citing_event_id,
-            arrived.id,
-            LinkType.CITES,
-            cfg.exact_confidence,
-            LinkOrigin.RULE,
-            {"ref": pending.cited_ref, "match": "exact", "was_pending": True},
-        ):
-            counts.edges += 1
+        waiting = session.get(Event, pending.citing_event_id)
+        if waiting is not None:
+            _link(
+                session,
+                waiting,
+                pending.cited_ref,
+                arrived.id,
+                arrived.issuer,
+                cfg.exact_confidence,
+                "exact",
+                counts,
+                was_pending=True,
+            )
         repo.mark_resolved(session, pending.citing_event_id, pending.cited_ref, arrived.id)
         counts.resolved += 1
         citing = session.get(Event, pending.citing_event_id)
@@ -177,16 +230,19 @@ def resolve_pending(session: Session, *, cfg: CitationThresholds | None = None) 
         if hit is None:
             continue
         target, confidence = hit
-        if repo.upsert_link(
-            session,
-            pending.citing_event_id,
-            target.event_id,
-            LinkType.CITES,
-            confidence,
-            LinkOrigin.RULE,
-            {"ref": pending.cited_ref, "match": target.how, "was_pending": True},
-        ):
-            counts.edges += 1
+        owner = session.get(Event, pending.citing_event_id)
+        if owner is not None:
+            _link(
+                session,
+                owner,
+                pending.cited_ref,
+                target.event_id,
+                target.issuer,
+                confidence,
+                target.how,
+                counts,
+                was_pending=True,
+            )
         repo.mark_resolved(session, pending.citing_event_id, pending.cited_ref, target.event_id)
         counts.resolved += 1
         citing = session.get(Event, pending.citing_event_id)

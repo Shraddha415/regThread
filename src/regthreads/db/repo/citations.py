@@ -179,3 +179,11 @@ def cited_targets(session: Session, src: uuid.UUID) -> list[tuple[uuid.UUID, str
         .where(EventLink.src_event_id == src, EventLink.link_type == LinkType.CITES)
     ).all()
     return [(r[0], r[1], r[2], r[3]) for r in rows]
+
+
+def count_open_pending(session: Session) -> int:
+    return int(
+        session.execute(
+            select(func.count()).select_from(PendingReference).where(PendingReference.resolved_event_id.is_(None))
+        ).scalar_one()
+    )

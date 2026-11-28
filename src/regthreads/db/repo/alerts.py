@@ -11,7 +11,7 @@ from regthreads.db.models import Alert, AlertKind
 from regthreads.ist import to_ist_date
 
 
-def fingerprint(kind: AlertKind, source_id: int | None, day: dt.date) -> str:
+def fingerprint(kind: AlertKind, source_id: int | str | None, day: dt.date) -> str:
     """§3.2: ``kind:source:yyyy-mm-dd`` - one alert per day per condition."""
     return f"{kind.value}:{source_id if source_id is not None else '-'}:{day.isoformat()}"
 
@@ -22,11 +22,12 @@ def raise_once(
     message: str,
     *,
     source_id: int | None = None,
+    key: str | None = None,
     now: dt.datetime | None = None,
 ) -> bool:
     """Insert the alert unless today's fingerprint already exists (IST day). ``True`` if it was created."""
     day = to_ist_date(now or dt.datetime.now(dt.UTC))
-    fp = fingerprint(kind, source_id, day)
+    fp = fingerprint(kind, key if key is not None else source_id, day)  # `key`: any other condition id
     if session.execute(select(Alert.id).where(Alert.fingerprint == fp).limit(1)).first():
         return False
     session.add(Alert(kind=kind, source_id=source_id, message=message[:1000], fingerprint=fp))
