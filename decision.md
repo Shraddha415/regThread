@@ -1057,3 +1057,107 @@ the repo's own `.env` into `os.environ` for the **rest of the pytest process**, 
 passed or failed depending on file order. The isolation fixture covered `Settings` fields only, and
 these deliberately are not fields. Verified by running the CLI tests first and the settings tests
 second.
+
+---
+
+## UI — built ahead of the pipeline, against sample data
+
+### 2026-11-28 IST — D-082 · impl · The §7 pages are built now, while the repo is still in Phase 0
+
+**What.** `/`, `/events/{id}`, `/threads/{id}` and `/sources` exist as Jinja2 + HTMX pages in
+`api/pages.py`, with read queries in `db/repo/{events,threads,llm}.py` and `sources.list_with_health`.
+No adapter, parser or extraction stage was started.
+
+**Why.** On the owner's instruction. It does not break the phase order: §12 states *"API/UI work can
+proceed against dev_seed.py data while adapters are built"* and lists UI work as the one exception to
+strict sequencing. The pages read the §3 tables as they are, so they will show real documents the day
+Phase 1 writes some, with no change. `/digests`, `/review` and the JSON `/api/v1/*` routes are **not**
+built: they depend on write paths (digest rows, the review endpoint and its API key) that belong to
+their phases.
+
+### 2026-11-28 IST — D-083 · impl · Sample data is loud, synthetic, and refuses a real archive
+
+**What.** `scripts/dev_seed.py` (named in §9) loads 16 illustrative documents and 4 threads with dates
+relative to today. Reference numbers use a 9xxx sequence, URLs point at `sample.invalid`, and the
+script writes `pipeline_state['dev.seed']`, which puts a "Sample data" band on every page. It exits
+without writing if the archive holds any non-sample event. `--clear` removes everything it wrote.
+
+**Why.** A regulatory monitor that shows invented circulars without saying so is worse than an empty
+one. The marker lives in the database rather than in a flag or an environment variable so the warning
+cannot be separated from the rows it describes. With no sample loaded the briefing shows a designed
+empty state that explains why and how to load one.
+
+### 2026-11-28 IST — D-084 · spec · "Us" is a cookie of entity-type codes, and unknown is a third answer
+
+**What.** The reader picks the entity types their company holds; the choice is stored in an
+`rt_as` cookie (codes joined by `.`) and nowhere on the server. A document is *addressed to you* when
+a listed code covers one of yours (§4.7: the code itself, any ancestor, or `RE_ALL` for RBI entities)
+and you are not in `applies_to_exclusions`. When no profile is set, or a document has no extracted
+addressees, the answer is **unknown** and is shown as such.
+
+**Why.** "Does it apply to us" is one of the three questions in A-1, and §7 only provides an
+`applies_to` filter that makes the reader re-enter their own identity on every visit. A cookie keeps
+NFR-7 intact (single user, no accounts, no personal data stored). Unknown has to be its own state
+because the dangerous failure is a document the rules could not read being presented as "not
+addressed to you". The separator is `.` because a comma is escaped inside a cookie value, which a test
+caught.
+
+### 2026-11-28 IST — D-085 · impl · The briefing leads with deadlines, and a thread shows one date
+
+**What.** `/` opens on a three-month calendar and a "Coming into force" list, with the change log
+below. For a document in a thread, only the member that sets the thread's *current* effective date
+appears in that list, so an extended deadline is shown once, at its new date, with the old one struck
+through. A draft's date is labelled as the close of consultation, not as coming into force.
+
+**Why.** §7 describes `/` as a change-log table. The order was inverted because the date is what the
+reader acts on, and §8.1 already puts "Effective in the next 30 days" first in the digest for the same
+reason. Known limit, marked in the code: a thread member with its own, different obligation date (an
+NPCI implementation circular, say) is not listed separately; it is visible on the thread page.
+
+### 2026-11-28 IST — D-086 · impl · Search on the pages is keyword-only for now
+
+**What.** `?q=` matches `events.search_tsv` with `websearch_to_tsquery`, plus a substring match on the
+reference number, newest first.
+
+**Why.** §7's hybrid search needs embeddings, which are Phase 3. The reference-number match is there
+because full-text tokenisation splits `RBI/2026-27/41` unpredictably, and pasting a reference number
+is the most likely thing a reader searches for.
+
+### 2026-11-28 IST — D-087 · setup · HTMX, the font and six icons are vendored into `api/static`
+
+**What.** `htmx.min.js` 2.0.4, Archivo (variable, OFL) and a few Tabler outline icons (MIT, inlined in
+`_ui.html`) ship inside the package. Nothing is loaded from a CDN at run time and no dependency was
+added to `pyproject.toml`.
+
+**Why.** The API container has no reason to need the internet to render a page, and §1 chose HTMX
+specifically to avoid a JavaScript build step. The profile dialog uses the browser's Popover API and
+the filters are an ordinary GET form that HTMX merely enhances, so the pages work with scripts off.
+
+### 2026-11-28 IST — D-088 · impl · A user-perspective review changed how dates are stated, not how they look
+
+**What.** An independent reviewer drove the running pages as the reader (desktop and phone, keyboard,
+dark mode) and reported 17 findings. The ones that changed behaviour:
+
+- A **phased** document's headline date is only its first phase (§5.2 rule 5). Every place that shows
+  it now says whose phase it is, how many dates there are and when the next one falls, and warns that
+  the reader's own date may be later. The scope text is free-form, so it is deliberately *not* matched
+  to the reader's entity types.
+- A thread root whose date was **moved** by a later document shows the old date struck through and
+  the current one in its place, in the change log and on its own page.
+- Obligations flagged for review with **no date** get their own slot above the dated list
+  (`events.undated`), because something with no date cannot appear on a calendar and was otherwise
+  only in the log.
+- A **consultation** deadline is worded "comments close" everywhere and counted separately from
+  obligations.
+- An issuer or review filter lifts the default payments-and-lending restriction, so `?issuer=SEBI` no
+  longer dead-ends; the default is stated beside the filters.
+- Search matches who a document is addressed to (entity code, label or alias), escapes `%` and `_`,
+  and shows results first without the calendar.
+- The filter bar moved above everything it filters, so it no longer jumps when the lists resize.
+
+**Why.** Every one of these is a way the page could have told a compliance reader something false or
+let them miss something, which matters more here than any visual defect. **Not done, by choice:**
+type-to-filter in the entity picker (needs script for 50 items; "Clear all" and Enter-to-save were
+added instead), a per-source reason for "switched off" on `/sources` (the reason lives in
+`docs/source-notes.md`, not in the `sources` table, and adding a column changes the §3 DDL), and
+choosing the reader's phase automatically.

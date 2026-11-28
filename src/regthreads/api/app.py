@@ -11,9 +11,12 @@ import datetime as dt
 import sys
 from typing import Any
 
-from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from regthreads import __version__
 from regthreads.db.engine import session
@@ -72,6 +75,36 @@ def create_app() -> FastAPI:
     def health() -> JSONResponse:
         status, body = _health()
         return JSONResponse(status_code=status, content=body)
+
+    # §7 UI pages. Imported here so `/health` keeps working if a template is broken at import time.
+    from regthreads.api import pages
+
+    app.mount("/static", StaticFiles(directory=pages.HERE / "static"), name="static")
+    app.include_router(pages.router)
+
+    def _error_page(request: Request, status: int, title: str, detail: str) -> Response:
+        ctx = pages.shell_context(request) if status < 500 else {}
+        ctx.update(status=status, title=title, detail=detail)
+        return pages.templates.TemplateResponse(request, "error.html", ctx, status_code=status)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException) -> Response:
+        if request.url.path.startswith("/api/"):
+            return JSONResponse(status_code=exc.status_code, content={"error": {"message": exc.detail}})
+        title = "Page not found" if exc.status_code == 404 else "That request did not work"
+        detail = "There is nothing at this address." if exc.detail == "Not Found" else str(exc.detail)
+        return _error_page(request, exc.status_code, title, detail)
+
+    @app.exception_handler(SQLAlchemyError)
+    async def database_error(request: Request, exc: SQLAlchemyError) -> Response:
+        # The page shell needs the database too, so this one renders without it.
+        log.error("pages.db_error", path=request.url.path, error=str(exc)[:300])
+        return _error_page(
+            request,
+            503,
+            "The archive is not reachable",
+            "RegThreads could not read its database. Check that the postgres service is running, then reload.",
+        )
 
     return app
 

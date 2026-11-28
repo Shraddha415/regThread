@@ -1,0 +1,49 @@
+{# Shared pieces. Icons are Tabler outline (MIT), inlined so the page needs no icon request. #}
+{% macro icon(name) -%}
+<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if name == "external" %}<path d="M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6"/><path d="M11 13l9 -9"/><path d="M15 4h5v5"/>
+{%- elif name == "search" %}<path d="M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/>
+{%- elif name == "alert" %}<path d="M12 9v4"/><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z"/><path d="M12 16h.01"/>
+{%- elif name == "check" %}<path d="M5 12l5 5l10 -10"/>
+{%- elif name == "arrow" %}<path d="M5 12l14 0"/><path d="M13 18l6 -6"/><path d="M13 6l6 6"/>
+{%- elif name == "x" %}<path d="M18 6l-12 12"/><path d="M6 6l12 12"/>
+{%- endif %}</svg>
+{%- endmacro %}
+
+{# Who a document is addressed to, as plain labels. Codes the vocabulary does not know are shown raw. #}
+{% macro addressees(e, vocab, limit=3) -%}
+{% if e.applies_to %}
+<span class="for">For
+  {%- for code in e.applies_to[:limit] %} <span class="chip" title="{{ code }}">{{ vocab[code].label if code in vocab else code }}</span>{% endfor %}
+  {%- if e.applies_to|length > limit %} <span class="more">and {{ e.applies_to|length - limit }} more</span>{% endif %}
+  {%- if e.applies_to_exclusions %} <span class="more">(some excluded)</span>{% endif %}
+</span>
+{% endif %}
+{%- endmacro %}
+
+{# The reader's own answer to "does it apply to us". Unknown is said out loud, never implied. #}
+{% macro verdict(addressed, has_profile, say_unknown=true) -%}
+{% if addressed is true %}<span class="verdict verdict--yes">{{ icon("check") }}Addressed to you</span>
+{% elif addressed is false %}<span class="verdict verdict--no">Not addressed to you</span>
+{% elif has_profile and say_unknown %}<span class="verdict verdict--unknown">Addressee not extracted</span>{% endif %}
+{%- endmacro %}
+
+{# Which layer set a field: a rule, the model, or a person (§5.6 merge policy). #}
+{% macro set_by(e, field) -%}
+{% set m = e.extraction_meta.get(field) %}
+{% if m and m.source %}<span class="by by--{{ m.source }}">{{ {"rule": "Rule", "llm": "Model", "manual": "Person"}.get(m.source, m.source) }}{% if m.confidence is number %} · {{ (m.confidence * 100)|round|int }}%{{ " (low)" if m.confidence < 0.5 }}{% endif %}</span>
+{% else %}<span class="by">Not recorded</span>{% endif %}
+{%- endmacro %}
+
+{% macro date_block(d, days=none, small=false) -%}
+<div class="date{{ ' date--sm' if small }}">
+  <b>{{ d.day }}</b>
+  <span>{{ d.strftime("%b") }} · {{ d.strftime("%a") }}</span>
+  {% if days is not none %}<em>{{ days|due_phrase }}</em>{% endif %}
+</div>
+{%- endmacro %}
+
+{# A phased document's headline date is only its first phase; say whose it is and that more follow. #}
+{% macro phase_line(phase) -%}
+{% if phase %}<p class="moved">First of {{ phase.total }} dates{% if phase.scope %}, for: {{ phase.scope[0]|lower }}{{ phase.scope[1:] }}{% endif %}.{% if phase.later %} Next: {{ phase.later[0][0]|fmt_date }}. The date that binds you may be a later one.{% endif %}</p>{% endif %}
+{%- endmacro %}

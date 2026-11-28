@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, verdict, set_by, date_block, phase_line %}
+{% block title %}{{ e.title }}{% endblock %}
+
+{% block main %}
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a href="/">Briefing</a>
+  {% if thread %}<a href="/threads/{{ thread.id }}">{{ thread.title }}</a>{% endif %}
+</nav>
+
+<article class="doc">
+  <header class="doc-head">
+    <h1>{{ e.title }}</h1>
+    <p class="meta">
+      <span>{{ e.issuer }}</span>
+      {% if e.doc_kind %}<span>{{ e.doc_kind|humanize }}</span>{% endif %}
+      <span>Published {{ published.date()|fmt_date }}</span>
+      {% if e.reference_number %}<span class="ref">{{ e.reference_number }}</span>{% endif %}
+    </p>
+  </header>
+
+  {% if e.needs_review %}
+  <p class="notice">{{ icon("alert") }}<span><strong>Check this one against the original.</strong> {{ e.review_reason or "The extraction was flagged as uncertain." }}</span></p>
+  {% endif %}
+
+  <div class="cols">
+    <div class="primary">
+      <section class="when{{ ' is-near' if days is not none and 0 <= days <= 30 }}{{ ' is-other' if addressed is false }}">
+        {% if current %}
+          {{ date_block(current, days) }}
+          <div>
+            {% if is_draft %}<h2>Comments {{ "closed" if days < 0 else "close" }} {{ current|fmt_date }}</h2>
+            {% elif superseded_by %}<h2>Now {{ "came" if days < 0 else "comes" }} into force {{ current|fmt_date }}</h2>
+            {% else %}<h2>{{ "Came into force" if days < 0 else "Comes into force" }} {{ current|fmt_date }}</h2>{% endif %}
+            {% if superseded_by %}<p class="moved">This document said <s>{{ e.effective_date|fmt_date }}</s>. A later document in <a href="/threads/{{ thread.id }}">the thread</a> moved the date.</p>{% endif %}
+            {{ phase_line(phase) }}
+            <p>{{ verdict(addressed, profile) }}</p>
+          </div>
+        {% else %}
+          <div>
+            <h2>{{ effective or "No date applies" }}</h2>
+            <p>{% if effective %}{{ verdict(addressed, profile) }}{% else %}This kind of document does not impose an obligation with a start date.{% endif %}</p>
+          </div>
+        {% endif %}
+      </section>
+
+      <section>
+        <h2>What it says</h2>
+        {% if e.summary %}<p class="prose">{{ e.summary }}</p>
+        {% elif e.excerpt %}<p class="prose">{{ e.excerpt }}</p>
+        {% else %}<p class="none">No summary yet. The model has not processed this document, so only rule-extracted fields are shown.</p>{% endif %}
+        {% if e.key_changes %}
+        <ul class="changes">{% for c in e.key_changes %}<li>{{ c }}</li>{% endfor %}</ul>
+        {% endif %}
+      </section>
+
+      {% if phase %}
+      <section>
+        <h2>Every date in the document</h2>
+        <ul class="dates">
+          {% for day, scope in phase.all %}<li><strong>{{ day|fmt_date }}</strong> {{ scope }}</li>{% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+
+      {% if e.is_fact_source and (e.reference_number or e.extraction_meta) %}
+      <section>
+        <h2>Extracted fields</h2>
+        <p class="hint">Each value shows what set it and how confident that was. Rules are exact pattern matches; the model fills gaps.</p>
+        <div class="tscroll">
+        <table class="facts">
+          <thead><tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Set by</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Reference number</th><td>{% if e.reference_number %}<span class="ref">{{ e.reference_number }}</span>{% else %}None found{% endif %}</td><td><span class="by by--rule">Rule</span></td></tr>
+            <tr><th scope="row">Kind of change</th><td>{{ e.change_type|humanize if e.change_type else "Not determined" }}</td><td>{{ set_by(e, "change_type") }}</td></tr>
+            <tr><th scope="row">Effective date</th><td>{{ e.effective_date|fmt_date if e.effective_date else "None" }} <span class="more">({{ e.effective_date_kind|humanize|lower }})</span></td><td>{{ set_by(e, "effective_date") }}</td></tr>
+            <tr><th scope="row">Addressed to</th><td>{% for code in e.applies_to %}<span class="chip" title="{{ code }}">{{ vocab[code].label if code in vocab else code }}</span> {% else %}Not extracted{% endfor %}</td><td>{{ set_by(e, "applies_to") }}</td></tr>
+            {% if e.applies_to_exclusions %}<tr><th scope="row">Excluding</th><td>{% for code in e.applies_to_exclusions %}<span class="chip" title="{{ code }}">{{ vocab[code].label if code in vocab else code }}</span> {% endfor %}</td><td>{{ set_by(e, "applies_to") }}</td></tr>{% endif %}
+            <tr><th scope="row">Area</th><td>{{ e.verticals|map("humanize")|join(", ") }}</td><td>{{ set_by(e, "verticals") }}</td></tr>
+          </tbody>
+        </table>
+        </div>
+        {% if e.applies_to_raw %}<p class="raw"><span>Addressee block as written:</span> {{ e.applies_to_raw }}</p>{% endif %}
+      </section>
+      {% endif %}
+
+      {% if e.references_out %}
+      <section>
+        <h2>Documents it cites</h2>
+        <ul class="cites">{% for r in e.references_out %}<li><a class="ref" href="/?q={{ r|urlencode }}">{{ r }}</a></li>{% endfor %}</ul>
+      </section>
+      {% endif %}
+    </div>
+
+    <aside class="rail">
+      <section class="panel">
+        <h2>Original</h2>
+        {% if "sample.invalid" in e.url %}
+        <p class="hint">Sample document. There is no original to open.</p>
+        {% else %}
+        <p><a class="btn" href="{{ e.pdf_url or e.url }}" rel="noopener noreferrer" target="_blank">Open the original {{ icon("external") }}</a></p>
+        <p class="hint">Opens {{ e.issuer }}'s site in a new tab. The original is the authority; this page is a reading aid.</p>
+        {% endif %}
+      </section>
+      {% if thread %}
+      <section class="panel">
+        <h2>In a thread</h2>
+        <p><a href="/threads/{{ thread.id }}">{{ thread.title }}</a></p>
+        <p class="hint">{{ thread.member_count }} related {{ "document" if thread.member_count == 1 else "documents" }}{% if thread.current_effective_date %}, current date {{ thread.current_effective_date|fmt_date }}{% endif %}.</p>
+      </section>
+      {% endif %}
+    </aside>
+  </div>
+</article>
+{% endblock %}

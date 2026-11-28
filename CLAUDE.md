@@ -55,6 +55,7 @@ uv run regthreads threads rebuild             # recompute threads from strong ed
 uv run regthreads digest --dry-run            # print today's digest Markdown
 uv run regthreads eval run                    # gold-set accuracy (§11.2)
 uv run regthreads serve                       # API + UI on :8000
+uv run python scripts/dev_seed.py             # illustrative documents for UI work (--clear removes them)
 uv run pytest -q                              # unit + integration (needs postgres)
 uv run pytest -m live                         # opt-in network tests
 ```
@@ -91,6 +92,9 @@ Done and checked end to end:
 - `sources sync` → 21 sources (16 enabled), 19 companies, 51 entity types; second run inserts nothing
 - `PoliteClient` (§4.2) and `sources probe` built, with offline tests
 - `extract/llm/{client,caps}.py` and `llm probe` built, with offline tests
+- UI pages (`/`, `/events/{id}`, `/threads/{id}`, `/sources`) built ahead of the pipeline against
+  `scripts/dev_seed.py` sample data, as §12 allows; read `DESIGN.md` before adding a page. `/digests`,
+  `/review` and `/api/v1/*` are not built — see `decision.md` D-082
 - Appendix A: **V13** and **V14** PASS, **V12** partial (library facts resolved; model id and region
   need credentials), **V8** researched with a recommendation — see `docs/source-notes.md`
 

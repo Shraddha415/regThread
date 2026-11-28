@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, addressees, verdict, date_block, phase_line %}
+{% block title %}{{ "Search: " ~ f.q if f.q else "Briefing" }}{% endblock %}
+
+{% block main %}
+<header class="day">
+  {% if f.q %}
+  <h1>Search</h1>
+  <p class="lede">Documents matching “{{ f.q }}”, newest first.</p>
+  {% else %}
+  <h1>{{ today.strftime("%A") }}, {{ today.day }} {{ today.strftime("%B") }}</h1>
+  <p class="lede">
+    {% if archive_empty %}Nothing has been collected yet.
+    {% else %}
+      {% if due_soon == 0 %}No obligation comes into force in the next 30 days{{ " for this filter" if filtered }}.
+      {% else %}{{ due_soon }} {{ "obligation comes" if due_soon == 1 else "obligations come" }} into force in the next 30 days{% if profile %}, {{ due_mine }} addressed to you{% endif %}.{% endif %}
+      {% if consultations %}{{ consultations }} {{ "consultation closes" if consultations == 1 else "consultations close" }}.{% endif %}
+      {% if undated %}{{ undated|length }} {{ "has" if undated|length == 1 else "have" }} no date established.{% endif %}
+    {% endif %}
+  </p>
+  {% endif %}
+</header>
+
+{% if archive_empty %}
+<section class="empty">
+  <h2>The archive is empty</h2>
+  <p>{{ monitor.enabled }} of {{ monitor.total }} sources are configured to be watched, but the fetch pipeline has not run, so there are no documents to show. This is the expected state before Phase 1.</p>
+  <p>To see the interface working with illustrative documents, load the sample set:</p>
+  <pre><code>uv run python scripts/dev_seed.py</code></pre>
+  <p><a href="/sources">See what will be watched {{ icon("arrow") }}</a></p>
+</section>
+{% else %}
+
+{% if not f.q %}
+<section class="cal" aria-label="Calendar of effective dates and deadlines">
+  <div class="months">
+  {% for first, weeks in months %}
+  <table class="month">
+    <caption>{{ first.strftime("%B %Y") }}</caption>
+    <thead><tr>{% for name in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] %}<th scope="col" abbr="{{ name }}">{{ name[0] }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for week in weeks %}
+      <tr>
+        {% for d in week %}
+        <td class="{{ 'out' if not d.in_month }}{{ ' past' if d.is_past }}{{ ' we' if d.is_weekend }}{{ ' today' if d.is_today }}"{% if d.is_today and d.in_month %} aria-current="date"{% endif %}>
+          {% if d.in_month %}
+            {% if d.due %}<a class="due-day{{ '' if d.binds else ' due-day--other' }}" href="#due-{{ d.date }}" aria-label="{{ d.date.day }} {{ d.date.strftime('%B') }}: {{ d.due }} {{ 'date' if d.due == 1 else 'dates' }}{{ '' if d.binds else ', not addressed to you' }}">{{ d.date.day }}{% if d.due > 1 %}<sup>{{ d.due }}</sup>{% endif %}</a>
+            {% else %}<span>{{ d.date.day }}</span>{% endif %}
+          {% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endfor %}
+  </div>
+  <ul class="cal-key" aria-label="Key">
+    <li><i class="k k--due"></i>An effective date or deadline</li>
+    {% if profile %}<li><i class="k k--other"></i>Not addressed to you</li>{% endif %}
+    <li><i class="k k--today"></i>Today</li>
+  </ul>
+</section>
+{% endif %}
+
+<form class="filters" action="/" aria-label="Filter everything below" hx-get="/" hx-target="#main" hx-select="#main" hx-swap="outerHTML" hx-push-url="true" hx-trigger="change" hx-indicator="#main">
+  {% if f.q %}<input type="hidden" name="q" value="{{ f.q }}">{% endif %}
+  <fieldset>
+    <legend>Area</legend>
+    {% for v in ["payments", "lending", "other"] %}
+    <label class="tog"><input id="v-{{ v }}" type="checkbox" name="vertical" value="{{ v }}"{% if v in f.verticals %} checked{% endif %}><span>{{ v|humanize }}</span></label>
+    {% endfor %}
+  </fieldset>
+  {% if issuer_options|length > 1 %}
+  <fieldset>
+    <legend>From</legend>
+    {% for i in issuer_options %}
+    <label class="tog"><input id="i-{{ loop.index }}" type="checkbox" name="issuer" value="{{ i }}"{% if i in f.issuers %} checked{% endif %}><span>{{ i }}</span></label>
+    {% endfor %}
+  </fieldset>
+  {% endif %}
+  <fieldset>
+    <legend>Kind</legend>
+    {% for c in change_options %}
+    <label class="tog"><input id="c-{{ c }}" type="checkbox" name="change" value="{{ c }}"{% if c in f.changes %} checked{% endif %}><span>{{ c|humanize }}</span></label>
+    {% endfor %}
+  </fieldset>
+  <fieldset>
+    <legend>Show only</legend>
+    {% if profile %}
+    <label class="tog"><input id="mine" type="checkbox" name="mine" value="1"{% if f.mine %} checked{% endif %}><span>Addressed to you</span></label>
+    {% endif %}
+    <label class="tog"><input id="review" type="checkbox" name="review" value="1"{% if f.review %} checked{% endif %}><span>Needs review</span></label>
+    {% if not profile %}<button class="linkish" type="button" popovertarget="who">Set who you are to filter by relevance</button>{% endif %}
+  </fieldset>
+  <div class="filters-end">
+    <noscript><button class="btn" type="submit">Apply</button></noscript>
+    {% if filtered %}<a class="clear" href="/">{{ icon("x") }}Clear {{ "search and filters" if f.q else "filters" }}</a>
+    {% else %}<span class="hint">Showing payments and lending. Tick Other to include everything else.</span>{% endif %}
+  </div>
+</form>
+
+<div class="cols">
+<div class="primary">
+
+  {% if not f.q %}
+  <section aria-labelledby="h-due">
+    <h2 id="h-due">Coming up</h2>
+
+    {% if undated %}
+    <ol class="slots">
+      <li class="slot slot--undated">
+        <div class="date"><b aria-hidden="true">?</b><span>No date</span><em>check the original</em></div>
+        <ul class="items">
+          {% for r in undated %}
+          <li class="item">
+            <a class="title" href="/events/{{ r.e.id }}">{{ r.e.title }}</a>
+            <p class="meta"><span>{{ r.e.issuer }}</span>{% if r.e.reference_number %}<span class="ref">{{ r.e.reference_number }}</span>{% endif %}<span>Published {{ r.published.date()|fmt_date }}</span></p>
+            <p class="moved">{{ icon("alert") }} It imposes an obligation, but the start date could not be read from the text. {{ r.e.review_reason or "" }}</p>
+            <p class="who-line">{{ verdict(r.addressed, profile) }} {{ addressees(r.e, vocab) }}</p>
+          </li>
+          {% endfor %}
+        </ul>
+      </li>
+    </ol>
+    {% endif %}
+
+    {% if not due_rows %}
+    <p class="none">No dated obligations between today and {{ horizon|fmt_date }}{{ " match this filter" if filtered }}.</p>
+    {% else %}
+    <ol class="slots">
+      {% for day, rows in due_rows|groupby("e.effective_date") %}
+      {% set first = rows|first %}
+      <li class="slot{{ ' is-near' if first.days <= 30 }}{{ ' is-other' if rows|selectattr('addressed', 'false')|list|length == rows|length }}" id="due-{{ day }}">
+        {{ date_block(day, first.days) }}
+        <ul class="items">
+          {% for r in rows %}
+          <li class="item">
+            <a class="title" href="{{ '/threads/' ~ r.thread.id if r.thread else '/events/' ~ r.e.id }}">{{ r.thread.title if r.thread else r.e.title }}</a>
+            <p class="meta">
+              <span>{{ r.e.issuer }}</span>
+              {% if r.e.reference_number %}<span class="ref">{{ r.e.reference_number }}</span>{% endif %}
+              {% if r.thread and r.thread.member_count > 1 %}<span>{{ r.thread.member_count }} documents</span>{% endif %}
+              {% if r.is_draft %}<span class="kind">Consultation: comments close on this date</span>{% endif %}
+            </p>
+            {% if r.moved_from %}<p class="moved">Moved from <s>{{ r.moved_from|fmt_date }}</s> by {{ r.e.issuer }} {{ r.e.change_type|humanize|lower if r.e.change_type else "update" }}</p>{% endif %}
+            {{ phase_line(r.phase) }}
+            <p class="who-line">{{ verdict(r.addressed, profile) }} {{ addressees(r.e, vocab) }}</p>
+          </li>
+          {% endfor %}
+        </ul>
+      </li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <section aria-labelledby="h-log">
+    <h2 id="h-log">{{ "Results" if f.q else "What changed" }}</h2>
+
+    {% if not groups %}
+    <div class="none">
+      <p>{% if f.q %}Nothing in the archive matches “{{ f.q }}”{{ " with these filters" if filtered and (f.verticals or f.issuers or f.changes or f.mine or f.review) }}.{% else %}No documents match these filters.{% endif %}</p>
+      <p>{% if f.q %}Search covers titles, summaries, reference numbers such as <span class="ref">RBI/2026-27/41</span>, and who a document is addressed to. {% endif %}<a href="/">Show everything</a></p>
+    </div>
+    {% else %}
+    <ol class="slots slots--log">
+      {% for day, rows in groups %}
+      <li class="slot">
+        {{ date_block(day, (day - today).days, small=true) }}
+        <ul class="items">
+          {% for r in rows %}
+          <li class="item">
+            <a class="title" href="/events/{{ r.e.id }}">{{ r.e.title }}</a>
+            <p class="meta">
+              <span>{{ r.e.issuer }}</span>
+              {% if r.e.doc_kind %}<span>{{ r.e.doc_kind|humanize }}</span>{% endif %}
+              {% if r.e.change_type and r.e.is_fact_source %}<span class="kind kind--{{ r.e.change_type.value }}">{{ r.e.change_type|humanize }}</span>{% endif %}
+              {% if r.e.reference_number %}<span class="ref">{{ r.e.reference_number }}</span>{% endif %}
+            </p>
+            {% if r.e.summary %}<p class="sum">{{ r.e.summary }}</p>
+            {% elif r.e.excerpt %}<p class="sum">{{ r.e.excerpt }}</p>
+            {% else %}<p class="sum sum--pending">Summary pending. The fields below are from rules only.</p>{% endif %}
+            <p class="who-line">
+              {% if r.effective %}
+                {% if r.superseded_by %}<span class="eff"><s>{{ r.effective }}</s> Now {{ r.superseded_by|fmt_date }}</span>
+                {% else %}<span class="eff{{ ' eff--none' if r.e.effective_date is none and r.e.effective_date_kind.value == 'unknown' }}">{{ r.effective }}</span>{% endif %}
+              {% endif %}
+              {{ verdict(r.addressed, profile, r.e.is_fact_source and r.effective) }}
+              {{ addressees(r.e, vocab, 2) }}
+              {% if r.e.needs_review %}<span class="flag">{{ icon("alert") }}Needs review</span>{% endif %}
+            </p>
+            {% if r.thread and r.thread.member_count > 1 %}
+            <p class="thread-link"><a href="/threads/{{ r.thread.id }}">Part of a {{ r.thread.member_count }}-document thread: {{ r.thread.title }} {{ icon("arrow") }}</a></p>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </li>
+      {% endfor %}
+    </ol>
+    <nav class="pager" aria-label="Pages">
+      {% if is_older_page %}<a href="/?{{ request.query_params.multi_items()|rejectattr(0, 'equalto', 'cursor')|list|urlencode }}">Back to newest</a>{% endif %}
+      {% if next_cursor %}<a href="/?{{ (request.query_params.multi_items()|rejectattr(0, 'equalto', 'cursor')|list + [('cursor', next_cursor)])|urlencode }}">Older documents {{ icon("arrow") }}</a>{% endif %}
+    </nav>
+    {% endif %}
+  </section>
+
+</div>
+
+<aside class="rail" aria-label="Monitor status">
+  <section class="panel">
+    <h2>Is it watching?</h2>
+    <p class="state state--{{ monitor.state }}"><i aria-hidden="true"></i>{{ monitor.headline }}</p>
+    {% if monitor.state == "idle" %}<p class="hint">No source has been fetched yet, so an empty day here means nothing was collected, not that nothing was published.</p>{% endif %}
+    <dl class="kv">
+      <div><dt>Sources watched</dt><dd>{{ monitor.enabled }} of {{ monitor.total }}</dd></div>
+      <div><dt>Last successful fetch</dt><dd>{{ monitor.last_ok }}</dd></div>
+      <div><dt>Pipeline last ran</dt><dd{% if monitor.tick_stale %} class="bad"{% endif %}>{{ monitor.last_tick }}</dd></div>
+      <div><dt>Summaries pending</dt><dd>{{ monitor.backlog.awaiting_summary }}</dd></div>
+      <div><dt>Flagged for review</dt><dd>{% if monitor.backlog.needs_review %}<a href="/?review=1">{{ monitor.backlog.needs_review }}</a>{% else %}0{% endif %}</dd></div>
+      <div><dt>Model spend today</dt><dd>${{ "%.2f"|format(monitor.spend_today) }} of ${{ "%.2f"|format(monitor.budget) }}</dd></div>
+    </dl>
+    {% if monitor.failing %}
+    <p class="fail">{{ icon("alert") }}<span>Failing: {% for h in monitor.failing %}{{ h.source.name }}{{ ", " if not loop.last }}{% endfor %}</span></p>
+    {% endif %}
+    <p><a href="/sources">All sources {{ icon("arrow") }}</a></p>
+  </section>
+
+  <section class="panel">
+    <h2>Reading as</h2>
+    {% if profile %}
+    <ul class="as-list">{% for code in profile_codes %}<li>{{ vocab[code].label }}</li>{% endfor %}</ul>
+    {% else %}
+    <p class="hint">Not set. Tell RegThreads what your company is regulated as and it will mark what is addressed to you.</p>
+    {% endif %}
+    <button class="btn btn--quiet" type="button" popovertarget="who">{{ "Change" if profile else "Set who you are" }}</button>
+  </section>
+</aside>
+</div>
+{% endif %}
+{% endblock %}

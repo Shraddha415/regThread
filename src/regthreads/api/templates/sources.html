@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon %}
+{% block title %}Sources{% endblock %}
+
+{% block main %}
+<header class="day">
+  <h1>Sources</h1>
+  <p class="lede">{{ monitor.enabled }} of {{ monitor.total }} are being watched. {% if monitor.state == "idle" %}None has been fetched yet.{% elif monitor.failing %}{{ monitor.failing|length }} failing.{% else %}Last successful fetch {{ monitor.last_ok }}.{% endif %}</p>
+</header>
+
+{% for fact, title, note in [(true, "Official sources", "Regulators and exchanges. Only these can start a thread or set a date."), (false, "Coverage", "News and community. Attached to threads as context, never as fact.")] %}
+<section aria-labelledby="h-{{ loop.index }}">
+  <h2 id="h-{{ loop.index }}">{{ title }}</h2>
+  <p class="hint">{{ note }}</p>
+  <div class="tscroll">
+  <table class="srcs">
+    <thead><tr><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Checked every</th><th scope="col">Last checked</th><th scope="col">Last new item</th></tr></thead>
+    <tbody>
+      {% for r in rows if r.h.source.is_fact_source == fact %}
+      <tr class="st-{{ r.state }}">
+        <th scope="row"><a href="{{ r.h.source.url }}" rel="noopener noreferrer" target="_blank">{{ r.h.source.name }}</a><span class="ref">{{ r.h.source.key }}</span></th>
+        <td data-label="Status">
+          <span class="state state--{{ {'ok': 'ok', 'error': 'attention', 'idle': 'idle', 'off': 'off'}[r.state] }}"><i aria-hidden="true"></i>{{ {"ok": "Watching", "error": "Failing", "idle": "Waiting for first fetch", "off": "Switched off"}[r.state] }}</span>
+          {% if r.state == "error" and r.h.last_error %}<span class="err">{{ r.h.last_error }}</span>{% endif %}
+        </td>
+        <td data-label="Checked every">{% if r.h.source.cadence_minutes >= 60 %}{{ (r.h.source.cadence_minutes / 60)|round(1)|string|replace(".0", "") }} h{% else %}{{ r.h.source.cadence_minutes }} min{% endif %}</td>
+        <td data-label="Last checked">{{ r.ran if r.state != "off" else "not checked" }}</td>
+        <td data-label="Last new item">{{ r.new if r.state != "off" else "none" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endfor %}
+
+<p class="hint">A source is switched off when its site forbids automated access or its address has not yet been verified against the live site. Nothing is collected from a switched-off source, so its documents will not appear in the briefing. Whoever runs this installation can change that in <span class="ref">config/sources.yaml</span>; the reason for each is recorded in <span class="ref">docs/source-notes.md</span>.</p>
+{% endblock %}

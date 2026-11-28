@@ -10,13 +10,14 @@ intact, and a source is retired by setting `enabled: false` in the file.
 from __future__ import annotations
 
 import datetime as dt
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from regthreads.db.models import Source
+from regthreads.db.models import FetchRun, RunStatus, Source
 from regthreads.db.repo._common import WAS_INSERTED, SyncResult
 
 if TYPE_CHECKING:  # config_loader imports this module for sync_to_db(); avoid the cycle at runtime
@@ -98,3 +99,53 @@ def list_all(session: Session) -> list[Source]:
 
 def list_enabled(session: Session) -> list[Source]:
     return list(session.execute(select(Source).where(Source.enabled).order_by(Source.key)).scalars())
+
+
+@dataclass(frozen=True)
+class SourceHealth:
+    """One source with what its fetch history says (§7 `SourceHealth`, the parts the UI shows)."""
+
+    source: Source
+    last_run_at: dt.datetime | None
+    last_status: RunStatus | None
+    last_error: str | None
+    last_success_at: dt.datetime | None
+    last_new_item_at: dt.datetime | None
+
+
+def list_with_health(session: Session) -> list[SourceHealth]:
+    """Every source, fact sources first, with its latest run and its last good run."""
+    good = FetchRun.status.in_((RunStatus.OK, RunStatus.SKIPPED, RunStatus.PARTIAL))
+    marks = {
+        source_id: (success, new)
+        for source_id, success, new in session.execute(
+            select(
+                FetchRun.source_id,
+                func.max(FetchRun.started_at).filter(good),
+                func.max(FetchRun.started_at).filter(FetchRun.items_new > 0),
+            ).group_by(FetchRun.source_id)
+        )
+    }
+    latest = {
+        run.source_id: run
+        for run in session.execute(
+            select(FetchRun).distinct(FetchRun.source_id).order_by(FetchRun.source_id, FetchRun.started_at.desc())
+        ).scalars()
+    }
+    out = []
+    for s in session.execute(
+        select(Source).order_by(Source.is_fact_source.desc(), Source.issuer, Source.name)
+    ).scalars():
+        run = latest.get(s.id)
+        success, new = marks.get(s.id, (None, None))
+        out.append(
+            SourceHealth(
+                source=s,
+                last_run_at=run.started_at if run else None,
+                last_status=run.status if run else None,
+                last_error=run.error if run else None,
+                last_success_at=success,
+                last_new_item_at=new,
+            )
+        )
+    return out
