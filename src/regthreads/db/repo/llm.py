@@ -9,7 +9,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from regthreads.db.models import LlmCall
+from regthreads.db.models import LlmBatch, LlmCall
 
 
 def spend_since(session: Session, since: dt.datetime) -> float:
@@ -63,6 +63,26 @@ def record_call(
         )
     )
     session.flush()
+
+
+def create_batch(session: Session, backend: str, purpose: str, request_count: int = 0) -> LlmBatch:
+    batch = LlmBatch(backend=backend, purpose=purpose, request_count=request_count, status="in_progress")
+    session.add(batch)
+    session.flush()
+    return batch
+
+
+def finish_batch(session: Session, batch: LlmBatch, *, status: str, request_count: int, when: dt.datetime) -> None:
+    batch.status, batch.request_count, batch.completed_at = status, request_count, when
+    batch.results_ingested = status == "ended"
+    session.flush()
+
+
+def batches(session: Session, status: str | None = None) -> list[LlmBatch]:
+    stmt = select(LlmBatch).order_by(LlmBatch.id)
+    if status:
+        stmt = stmt.where(LlmBatch.status == status)
+    return list(session.execute(stmt).scalars())
 
 
 def count_calls(session: Session, purpose: str | None = None) -> int:

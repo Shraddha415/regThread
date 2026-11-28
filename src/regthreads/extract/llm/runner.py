@@ -46,7 +46,7 @@ from regthreads.db.repo import extraction as repo
 from regthreads.db.repo import llm as llm_repo
 from regthreads.extract.llm import merge as merge_module
 from regthreads.extract.llm import prompts
-from regthreads.extract.llm.budget import Budget, BudgetError, BudgetExhausted
+from regthreads.extract.llm.budget import Budget, BudgetError, BudgetExhausted, alert_key
 from regthreads.extract.llm.caps import ModelCaps, probe_model
 from regthreads.extract.llm.client import LlmError, LlmUsage, SchemaInvalid, call_llm
 from regthreads.extract.llm.schemas import ExtractionResult, extraction_schema
@@ -276,6 +276,7 @@ def run(
     settings: Settings | None = None,
     limit: int = 50,
     caller: Caller = call_llm,
+    oldest_first: bool = False,
 ) -> StageReport:
     settings = settings or get_settings()
     if not features.is_enabled(session, "llm_extraction"):
@@ -296,7 +297,10 @@ def run(
     gate = features.is_enabled(session, "relevance_gate")
     consecutive_errors = 0
 
-    for event, raw, source in repo.llm_candidates(session, settings.extraction_version, limit * OVERSAMPLE):
+    candidates = repo.llm_candidates(
+        session, settings.extraction_version, limit * OVERSAMPLE, oldest_first=oldest_first
+    )
+    for event, raw, source in candidates:
         if counts["extracted"] + counts["invalid"] + counts["errors"] >= limit:
             break
         event_id = event.id
@@ -317,7 +321,7 @@ def run(
                 session, event, system=system, user=user, caps=caps, budget=budget, settings=settings, caller=caller
             )
         except BudgetError as exc:
-            created = alerts_repo.raise_once(session, AlertKind.BUDGET, str(exc))
+            created = alerts_repo.raise_once(session, AlertKind.BUDGET, str(exc), key=alert_key(exc))
             log.warning("llm.budget_stop", reason=str(exc), alert_created=created)
             report.note = "budget exhausted" if isinstance(exc, BudgetExhausted) else str(exc)
             break
@@ -387,7 +391,7 @@ def _light_candidate(
                 event.excerpt or event.title,
             )
         except BudgetError as exc:
-            alerts_repo.raise_once(session, AlertKind.BUDGET, str(exc))
+            alerts_repo.raise_once(session, AlertKind.BUDGET, str(exc), key=alert_key(exc))
             report.note = "budget exhausted" if isinstance(exc, BudgetExhausted) else str(exc)
             return "budget"
         except LlmError as exc:

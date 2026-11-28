@@ -181,11 +181,18 @@ _SOURCE_RANK = case(
 )
 
 
-def llm_candidates(session: Session, version: int, limit: int) -> list[tuple[Event, RawDocument | None, Source]]:
+def llm_candidates(
+    session: Session, version: int, limit: int, *, oldest_first: bool = False
+) -> list[tuple[Event, RawDocument | None, Source]]:
     """§5.6: ``rules_done`` events, plus ``llm_done`` ones below the current ``EXTRACTION_VERSION``
     (re-extraction, oldest first). Regulators by relevance first, then exchanges, then the rest. Events
     that failed validation twice are left alone. ``reviewed`` rows are never selected (§13.4-3)."""
     failures = Event.extraction_meta["llm_failures"].as_integer()
+    order = (
+        (Event.published_at, Event.id)
+        if oldest_first
+        else (_SOURCE_RANK, Event.relevance_score.desc(), Event.published_at.desc(), Event.id)
+    )
     stmt = (
         select(Event, RawDocument, Source)
         .join(Source, Source.id == Event.source_id)
@@ -197,9 +204,9 @@ def llm_candidates(session: Session, version: int, limit: int) -> list[tuple[Eve
             ),
             or_(failures.is_(None), failures < MAX_LLM_FAILURES),
         )
-        .order_by(_SOURCE_RANK, Event.relevance_score.desc(), Event.published_at.desc(), Event.id)
+        .order_by(*order)
         .limit(limit)
-    )
+    )  # backfill (§5.6): oldest first, so a partial run leaves the newest, most-read documents for the live path
     return [(e, r, s) for e, r, s in session.execute(stmt).all()]
 
 

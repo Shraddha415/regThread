@@ -113,8 +113,14 @@ class RbiCircularIndexAdapter(BaseAdapter):
         resp = run.listing_request(client, source)
         if resp.not_modified:
             return []
+        items = self.parse_rows(resp.content, source)
+        run.hash_listing([i.doc_url for i in items])
+        return items
+
+    def parse_rows(self, content: bytes, source: SourceView) -> list[ListingItem]:
+        """The rows of one index page (the live page and every archived year share this markup)."""
         cfg = source.config
-        soup = BeautifulSoup(resp.content, "lxml")
+        soup = BeautifulSoup(content, "lxml")
         date_format = cfg.get("date_format", "%d.%m.%Y")
         items: list[ListingItem] = []
         for table in soup.select(cfg.get("table_selector", "table.tablebg")):
@@ -148,7 +154,6 @@ class RbiCircularIndexAdapter(BaseAdapter):
                         extra=extra,
                     )
                 )
-        run.hash_listing([i.doc_url for i in items])
         return items
 
 
