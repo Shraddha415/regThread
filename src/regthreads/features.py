@@ -1,0 +1,70 @@
+"""Feature switches (owner's request, applies to every phase).
+
+A registry of named capabilities, each with a key, a plain-English label, a one-line description and a
+default. State lives in `pipeline_state['features']` (`db/repo/features.py`). Every optional capability
+asks :func:`is_enabled` before it runs; a stage that is off logs the skip and returns cleanly.
+
+Sources keep their own `enabled` flag in `config/sources.yaml` — these switches are for *stages and
+capabilities*, not for individual sources.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from sqlalchemy.orm import Session
+
+from regthreads.db.repo import features as repo
+
+
+@dataclass(frozen=True)
+class Feature:
+    key: str
+    label: str
+    description: str
+    default: bool = True
+
+
+#: Phase 1 introduces the four pipeline stages below. Later phases append to this tuple.
+REGISTRY: tuple[Feature, ...] = (
+    Feature("fetch", "Collect from sources", "Download new documents from the enabled RBI and SEBI sources."),
+    Feature("parse", "Read documents", "Turn downloaded PDFs and pages into text and detect their language."),
+    Feature(
+        "extract_rules",
+        "Read the key facts",
+        "Pull reference numbers, dates, who it applies to and what changed, using fixed rules.",
+    ),
+    Feature(
+        "link_citations",
+        "Connect cited circulars",
+        "Link a document to the earlier circulars it cites, and resolve citations that were waiting.",
+    ),
+)
+_BY_KEY = {f.key: f for f in REGISTRY}
+
+
+class UnknownFeature(KeyError):
+    """The key is not in :data:`REGISTRY`."""
+
+
+def get(key: str) -> Feature:
+    try:
+        return _BY_KEY[key]
+    except KeyError:
+        raise UnknownFeature(f"unknown feature {key!r}; known: {', '.join(_BY_KEY)}") from None
+
+
+def is_enabled(session: Session, key: str) -> bool:
+    feature = get(key)
+    return repo.overrides(session).get(key, feature.default)
+
+
+def listing(session: Session) -> list[tuple[Feature, bool]]:
+    state = repo.overrides(session)
+    return [(f, state.get(f.key, f.default)) for f in REGISTRY]
+
+
+def set_enabled(session: Session, key: str, enabled: bool) -> Feature:
+    feature = get(key)
+    repo.set_override(session, key, enabled)
+    return feature

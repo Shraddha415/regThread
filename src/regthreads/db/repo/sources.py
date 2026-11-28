@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import datetime as dt
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import Text, cast, func, literal, select, update
+from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.orm import Session
 
 from regthreads.db.models import FetchRun, RunStatus, Source
@@ -25,7 +25,7 @@ if TYPE_CHECKING:  # config_loader imports this module for sync_to_db(); avoid t
 
 #: Keys inside `sources.config` written at run time, not declared in YAML (§4.2). A sync preserves
 #: them; everything else in `config` is replaced from the file.
-_RUNTIME_CONFIG_KEYS = ("degraded_until",)
+_RUNTIME_CONFIG_KEYS = ("degraded_until", "consecutive_failures")
 
 _SYNCED_COLUMNS = (
     "name",
@@ -149,3 +149,26 @@ def list_with_health(session: Session) -> list[SourceHealth]:
             )
         )
     return out
+
+
+def load_breaker(source: Source) -> tuple[int, dt.datetime | None]:
+    """The circuit-breaker state the last run persisted: ``(consecutive_failures, degraded_until)`` (D-042)."""
+    raw = source.config.get("degraded_until")
+    try:
+        until = dt.datetime.fromisoformat(str(raw).replace("Z", "+00:00")) if raw else None
+    except ValueError:
+        until = None
+    return int(source.config.get("consecutive_failures", 0) or 0), until
+
+
+def save_breaker(session: Session, source_id: int, failures: int, degraded_until: dt.datetime | None) -> None:
+    """Write the breaker into `sources.config` without touching the YAML-owned keys (D-066)."""
+    patch: dict[str, object] = {"consecutive_failures": failures}
+    base: Any = Source.config
+    if degraded_until is not None:
+        patch["degraded_until"] = degraded_until.astimezone(dt.UTC).isoformat()
+    else:
+        base = base.op("-")(cast("degraded_until", Text))
+    session.execute(
+        update(Source).where(Source.id == source_id).values(config=base.op("||")(literal(patch, type_=JSONB)))
+    )
