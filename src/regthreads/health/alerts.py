@@ -15,7 +15,7 @@ from regthreads import features
 from regthreads.db.models import Alert
 from regthreads.db.repo import alerts as alerts_repo
 from regthreads.digest import send
-from regthreads.digest.render import body_html, md_escape
+from regthreads.digest.render import body_html, md_escape, plain_text
 from regthreads.logging import get_logger
 from regthreads.settings import Settings
 
@@ -26,6 +26,14 @@ def render(alerts: list[Alert]) -> tuple[str, str]:
     lines = [f"- **{a.kind.value}** · {md_escape(a.message)}" for a in alerts]
     md_text = "RegThreads alerts\n\n" + "\n".join(lines) + "\n"
     return md_text, body_html(md_text)
+
+
+def telegram_text(md_text: str) -> str:
+    """Plain text, cut to one Telegram message (alerts are short; a flood is summarised, not split)."""
+    text = plain_text(md_text)
+    if len(text) <= send.TELEGRAM_LIMIT:
+        return text
+    return text[: send.TELEGRAM_LIMIT - 40].rsplit("\n", 1)[0] + "\n... and more: see the Alerts list."
 
 
 def deliver(
@@ -63,9 +71,9 @@ def deliver(
             report.channels[name] = "not configured"
         else:
             try:
-                sender.send(subject, md_text, html)
+                sender.send(subject, telegram_text(md_text) if name == "telegram" else md_text, html)
             except Exception as exc:
-                log.error("alerts.send_failed", channel=name, error=str(exc)[:200])
+                log.error("alerts.send_failed", channel=name, error=send.describe(exc))
                 report.channels[name] = f"failed: {type(exc).__name__}"
             else:
                 report.channels[name] = "sent"

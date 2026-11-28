@@ -42,7 +42,9 @@ def run(
     now = now or dt.datetime.now(dt.UTC)
     if not features.is_enabled(session, "health_checks"):
         log.info("health.skipped", reason="feature 'health_checks' is switched off")
-        return StageReport("health", skipped=True)
+        # Switching the *checks* off must not silence alerts that already exist (merge_refused, digest_failure, ...).
+        sent = delivery.deliver(session, settings, email_sender=email_sender, telegram_sender=telegram_sender, now=now)
+        return StageReport("health", skipped=True, note="; ".join(sent.lines()) or "switched off")
     days = load_holidays().dates if holidays is None else holidays
     raised = 0
 

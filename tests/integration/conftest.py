@@ -20,7 +20,9 @@ def _wipe(engine: Engine) -> None:
     with Session(bind=engine) as s:
         for table in ("sources", "companies", "entity_types", "digests", "gold_items", "alerts", "llm_calls", "llm_batches"):
             s.execute(text(f"truncate table {table} restart identity cascade"))
-        s.execute(text("delete from pipeline_state where key = any(:keys)"), {"keys": list(_STATE_KEYS)})
+        s.execute(
+            text("delete from pipeline_state where key = any(:keys) or key like 'digest.%'"), {"keys": list(_STATE_KEYS)}
+        )
         s.commit()
 
 

@@ -1,18 +1,22 @@
 # RegThreads — {{ date_ist }} ({{ n_events }} items, {{ n_threads }} threads)
 
 ## Effective in the next 30 days
-{% for t in upcoming %}- **{{ t.current_effective_date }}** — {{ t.title|md }} ({{ t.issuers|join(', ') }}) → /threads/{{ t.id }}
+{% for t in upcoming %}- **{{ t.current_effective_date }}** — {{ t.title|md }} ({{ t.issuers|join(', ')|md }}) → /threads/{{ t.id }}
 {% else %}- Nothing is due in the next 30 days.
 {% endfor %}
 {% for heading, group in (("New — payments", threads_payments), ("New — lending", threads_lending)) %}
 ## {{ heading }}
 {% for t in group %}
-### {{ t.title|md }}  [{{ t.issuers|join(' · ') }}] {% if t.current_effective_date %}— effective {{ t.current_effective_date }}{% endif %}
+### {{ t.title|md }}  [{{ t.issuers|join(' · ')|md }}] {% if t.current_effective_date %}— effective {{ t.current_effective_date }}{% endif %}
 
 {{ (t.summary|md) if t.summary else "Summary pending." }}
-{% for m in t.new_members %}- {{ m.role|upper }} · {{ m.event.issuer|md }} · {{ m.event.published_at|ist_date }} · [{{ m.event.title|md }}]({{ m.event.url|url }}){% if m.event.applies_to %} — applies to {{ m.event.applies_to|labels(labels) }}{% endif %}
+{% for m in t.new_members %}- {{ (m.role|upper)|md }} · {{ m.event.issuer|md }} · {{ m.event.published_at|ist_date }} · [{{ m.event.title|md }}]({{ m.event.url|url }}){% if m.event.applies_to %} — applies to {{ m.event.applies_to|labels(labels) }}{% endif %}
 {% endfor %}{% else %}Nothing new.
 {% endfor %}
+{% endfor %}
+## Other official documents
+{% for e in unthreaded %}- {{ e.issuer|md }} · [{{ e.title|md }}]({{ e.url|url }}){% if e.summary %} — {{ e.summary|md }}{% endif %}
+{% else %}- None.
 {% endfor %}
 ## Drafts & consultations
 {% for e in drafts %}- {{ e.issuer|md }} · [{{ e.title|md }}]({{ e.url|url }}){% if e.summary %} — {{ e.summary|md }}{% endif %}
@@ -27,9 +31,9 @@
 {% else %}- None.
 {% endfor %}
 ## Chatter (unverified)
-{% for e in community[:5] %}- r/{{ e.subreddit|md }} · [{{ e.title|md }}]({{ e.url|url }}){% if e.sentiment %} · sentiment {{ e.sentiment }}{% endif %}{% if e.is_rumour %} · rumour{% endif %}
+{% for e in community[:5] %}- r/{{ e.subreddit|md }} · [{{ e.title|md }}]({{ e.url|url }}){% if e.sentiment %} · sentiment {{ e.sentiment|md }}{% endif %}{% if e.is_rumour %} · rumour{% endif %}
 {% else %}- None.
 {% endfor %}
 ---
-Pending LLM summaries: {{ pending }} · Needs review: {{ needs_review }} · Sources stale: {{ stale_sources|join(', ') or 'none' }}
+Pending LLM summaries: {{ pending }} · Needs review: {{ needs_review }} · Sources stale: {{ stale_sources|join(', ')|md or 'none' }}
 LLM spend today ${{ spend_today }} / month ${{ spend_month }}

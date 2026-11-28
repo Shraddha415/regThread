@@ -72,6 +72,8 @@ def run(
             event_count=data.n_events,
         )
         created = digest is not None
+        if created:
+            repo.mark_included(session, data.event_ids, day)
         digest = digest or repo.by_date(session, day)
     assert digest is not None
     report = send.deliver(

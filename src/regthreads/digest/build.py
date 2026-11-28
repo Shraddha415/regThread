@@ -31,6 +31,8 @@ from regthreads.link import threads as threading_
 UPCOMING_DAYS = 30
 FIRST_WINDOW = dt.timedelta(hours=24)
 COMMUNITY_MAX = 5
+#: A document that was still being read when an earlier digest closed is picked up by a later one, for this long.
+CATCH_UP = dt.timedelta(days=3)
 
 
 @dataclass
@@ -62,6 +64,7 @@ class ItemView:
     subreddit: str = ""
     sentiment: str = ""
     is_rumour: bool = False
+    event_id: uuid.UUID | None = None
 
 
 @dataclass
@@ -72,6 +75,7 @@ class DigestData:
     upcoming: list[Thread] = field(default_factory=list)
     threads_payments: list[ThreadView] = field(default_factory=list)
     threads_lending: list[ThreadView] = field(default_factory=list)
+    unthreaded: list[ItemView] = field(default_factory=list)
     drafts: list[ItemView] = field(default_factory=list)
     filings: list[ItemView] = field(default_factory=list)
     editorial: list[ItemView] = field(default_factory=list)
@@ -90,7 +94,16 @@ class DigestData:
     @property
     def n_events(self) -> int:
         shown = sum(len(t.new_members) for t in [*self.threads_payments, *self.threads_lending])
-        return shown + len(self.drafts) + len(self.filings) + len(self.editorial) + len(self.community)
+        lists = (self.unthreaded, self.drafts, self.filings, self.editorial, self.community)
+        return shown + sum(len(x) for x in lists)
+
+    @property
+    def event_ids(self) -> list[uuid.UUID]:
+        """Every event this digest shows, for the "already shown" record."""
+        ids = [m.event.id for t in [*self.threads_payments, *self.threads_lending] for m in t.new_members]
+        ids += [i.event_id for i in [*self.unthreaded, *self.drafts, *self.filings, *self.editorial, *self.community]
+                if i.event_id is not None]
+        return ids
 
 
 def window_for(session: Session, day: dt.date, now: dt.datetime, hour: int) -> tuple[dt.datetime, dt.datetime]:
@@ -125,7 +138,10 @@ def build_data(session: Session, day: dt.date, start: dt.datetime, end: dt.datet
     data = DigestData(date_ist=day, window_start=start, window_end=end)
     data.labels = {t.code: t.label for t in entity_types_repo.list_all(session)}
 
-    window = repo.events_created_between(session, start, end)
+    # Not just `[start, end)`: an event still being read when the last digest closed has to be able to appear in a
+    # later one, and one an earlier digest showed must not appear twice.
+    catch_up = CATCH_UP if repo.latest(session) is not None else dt.timedelta(0)
+    window = repo.events_for_digest(session, start - catch_up, end, repo.included_ids(session))
 
     def eligible(e: Event) -> bool:
         return relevance.is_digest_eligible(e.relevance_score, [v.value for v in e.verticals], gate_enabled=gate)
@@ -155,13 +171,22 @@ def build_data(session: Session, day: dt.date, start: dt.datetime, end: dt.datet
         (data.threads_payments if "payments" in view.verticals else data.threads_lending).append(view)
 
     data.drafts = [
-        ItemView(e.issuer, e.title, e.url, _summary(e)) for e in facts if e.doc_kind == DocKind.DRAFT and eligible(e)
+        ItemView(e.issuer, e.title, e.url, _summary(e), event_id=e.id)
+        for e in facts
+        if e.doc_kind == DocKind.DRAFT and eligible(e)
+    ]
+    # An official document with no thread yet (the thread stage has not reached it, or `threading` is off) is still
+    # news: it is listed on its own rather than left out.
+    data.unthreaded = [
+        ItemView(e.issuer, e.title, e.url, _summary(e), event_id=e.id)
+        for e in facts
+        if e.thread_id is None and e.doc_kind != DocKind.DRAFT and eligible(e)
     ]
     filings = [e for e in window if threading_.is_attacher(e)]
     names = companies_repo.companies_of(session, [e.id for e in filings])
     for e in filings:
         filer = next((c.name for c, link in names.get(e.id, []) if link.relation == "filer"), e.issuer)
-        data.filings.append(ItemView(e.issuer, e.title, e.url, _summary(e), company_name=filer))
+        data.filings.append(ItemView(e.issuer, e.title, e.url, _summary(e), company_name=filer, event_id=e.id))
     for e in window:
         if e.is_fact_source or not eligible(e):
             continue
@@ -171,7 +196,7 @@ def build_data(session: Session, day: dt.date, start: dt.datetime, end: dt.datet
             e.issuer, e.title, e.url, _summary(e),
             subreddit=str(fetched.get("subreddit", "")),
             sentiment=str(light.get("sentiment", "")),
-            is_rumour=bool(light.get("is_rumour", False)),
+            is_rumour=bool(light.get("is_rumour", False)), event_id=e.id,
         )  # fmt: skip
         (data.community if e.source_type == SourceType.COMMUNITY else data.editorial).append(item)
     data.community = data.community[:COMMUNITY_MAX]
@@ -195,6 +220,7 @@ def as_context(data: DigestData) -> dict[str, Any]:
         "upcoming": data.upcoming,
         "threads_payments": data.threads_payments,
         "threads_lending": data.threads_lending,
+        "unthreaded": data.unthreaded,
         "drafts": data.drafts,
         "filings": data.filings,
         "editorial": data.editorial,

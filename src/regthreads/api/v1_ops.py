@@ -20,6 +20,7 @@ from regthreads.api.v1 import EventDetail, _uuid, event_detail
 from regthreads.api.v1_threads import require_write_key
 from regthreads.config_loader import load_holidays
 from regthreads.db.engine import session
+from regthreads.db.models import ExtractionStatus
 from regthreads.db.repo import digests as digests_repo
 from regthreads.db.repo import entity_types as entity_types_repo
 from regthreads.db.repo import events as events_repo
@@ -262,6 +263,9 @@ def confirm_thread(thread_id: str) -> Confirmed:
 
 
 # --------------------------------------------------------------------------- review
+REVIEWABLE = (ExtractionStatus.RULES_DONE, ExtractionStatus.LLM_DONE, ExtractionStatus.REVIEWED)
+
+
 class ReviewIn(BaseModel):
     fields: dict[str, Any]
     reviewer: str
@@ -282,6 +286,11 @@ def review_event(event_id: str, body: ReviewIn) -> EventDetail:
         event = events_repo.get(s, ident)
         if event is None:
             raise ApiError(404, "not_found", "No such event.")
+        if event.extraction_status not in REVIEWABLE:
+            raise ApiError(
+                409, "not_extracted",
+                f"This event is {event.extraction_status.value}: wait for extraction before reviewing it.",
+            )  # fmt: skip
         vocab = {t.code for t in entity_types_repo.list_all(s)}
         for name in ("applies_to", "applies_to_exclusions"):
             bad = sorted(set(body.fields.get(name) or []) - vocab)

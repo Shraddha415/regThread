@@ -23,7 +23,8 @@ from regthreads import features
 from regthreads.db.models import AlertKind, Digest
 from regthreads.db.repo import alerts as alerts_repo
 from regthreads.db.repo import digests as repo
-from regthreads.digest.render import split_for_telegram
+from regthreads.db.repo import pipeline_state
+from regthreads.digest.render import plain_text, split_for_telegram
 from regthreads.logging import get_logger
 from regthreads.settings import Settings
 
@@ -60,7 +61,21 @@ class SmtpSender:
             smtp.send_message(msg)
 
 
+TELEGRAM_LIMIT = 4000
+
+
+def describe(exc: Exception) -> str:
+    """What to log about a failed send: the type and an HTTP status, never ``str(exc)`` (an httpx error quotes the
+    request URL, and a Telegram URL contains the bot token)."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"{type(exc).__name__} HTTP {exc.response.status_code}"
+    return type(exc).__name__
+
+
 class TelegramSender:
+    """One message per call, as plain text: legacy Markdown rejects an unescaped ``_`` (``COMPANY_RESPONSE``), and a
+    rejected message would be retried forever. The caller splits long text (:func:`send_in_parts`)."""
+
     def __init__(self, settings: Settings, transport: httpx.BaseTransport | None = None) -> None:
         self.settings, self.transport = settings, transport
 
@@ -68,11 +83,19 @@ class TelegramSender:
         token = self.settings.telegram_bot_token.get_secret_value()
         url = f"https://api.telegram.org/bot{token}/sendMessage"
         with httpx.Client(transport=self.transport, timeout=30) as client:
-            for part in split_for_telegram(markdown_text):
-                resp = client.post(
-                    url, json={"chat_id": self.settings.telegram_chat_id, "text": part, "parse_mode": "Markdown"}
-                )
-                resp.raise_for_status()
+            resp = client.post(url, json={"chat_id": self.settings.telegram_chat_id, "text": markdown_text})
+            resp.raise_for_status()
+
+
+def send_in_parts(session: Session, progress_key: str, sender: Sender, subject: str, text: str) -> None:
+    """Send ``text`` in Telegram-sized parts, committing after each one so that a failure on part 3 is resumed at
+    part 3 on the next run instead of re-sending parts 1 and 2."""
+    parts = split_for_telegram(text, TELEGRAM_LIMIT)
+    done = int((pipeline_state.get(session, progress_key) or {}).get("parts", 0))
+    for index in range(min(done, len(parts)), len(parts)):
+        sender.send(subject, parts[index], "")
+        pipeline_state.set_(session, progress_key, {"parts": index + 1})
+        session.commit()
 
 
 @dataclass
@@ -111,9 +134,13 @@ def deliver(
             report.channels[name] = "not configured"
         else:
             try:
-                sender.send(subject, digest.content_md, digest.content_html)
+                if name == "telegram":
+                    key = f"digest.telegram.{digest.digest_date.isoformat()}"
+                    send_in_parts(session, key, sender, subject, plain_text(digest.content_md))
+                else:
+                    sender.send(subject, digest.content_md, digest.content_html)
             except Exception as exc:  # a failing mail server must not lose the digest
-                log.error("digest.send_failed", channel=name, error=str(exc)[:200])
+                log.error("digest.send_failed", channel=name, error=describe(exc))
                 alerts_repo.raise_once(
                     session,
                     AlertKind.DIGEST_FAILURE,

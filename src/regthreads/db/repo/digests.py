@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from regthreads.db.models import Digest, Event, ExtractionStatus, Thread, ThreadMember
+from regthreads.db.repo import pipeline_state
 
 _DONE = (ExtractionStatus.RULES_DONE, ExtractionStatus.LLM_DONE, ExtractionStatus.REVIEWED)
 
@@ -67,15 +68,32 @@ def mark_sent(session: Session, digest: Digest, channel: str, when: dt.datetime)
     session.flush()
 
 
-def events_created_between(session: Session, start: dt.datetime, end: dt.datetime) -> list[Event]:
-    """Extracted events that arrived in ``[start, end)``, oldest first."""
-    return list(
-        session.execute(
-            select(Event)
-            .where(Event.extraction_status.in_(_DONE), Event.created_at >= start, Event.created_at < end)
-            .order_by(Event.published_at, Event.id)
-        ).scalars()
-    )
+INCLUDED_KEY = "digest.included"
+INCLUDED_KEEP_DAYS = 30
+
+
+def events_for_digest(
+    session: Session, since: dt.datetime, end: dt.datetime, exclude: Collection[uuid.UUID] = ()
+) -> list[Event]:
+    """Extracted events that arrived in ``[since, end)`` and no earlier digest has shown, oldest first."""
+    stmt = select(Event).where(Event.extraction_status.in_(_DONE), Event.created_at >= since, Event.created_at < end)
+    if exclude:
+        stmt = stmt.where(Event.id.not_in(list(exclude)))
+    return list(session.execute(stmt.order_by(Event.published_at, Event.id)).scalars())
+
+
+def included_ids(session: Session) -> set[uuid.UUID]:
+    """Events an earlier digest has shown. Kept in ``pipeline_state`` (D-162), not on the events: writing an event
+    would move ``updated_at`` and make every link and embed stage look at it again."""
+    return {uuid.UUID(k) for k in (pipeline_state.get(session, INCLUDED_KEY) or {})}
+
+
+def mark_included(session: Session, ids: Collection[uuid.UUID], day: dt.date) -> None:
+    """Record ``ids`` as shown on ``day``; entries older than 30 days are dropped (the catch-up window is 3)."""
+    keep_from = (day - dt.timedelta(days=INCLUDED_KEEP_DAYS)).isoformat()
+    state = {k: v for k, v in (pipeline_state.get(session, INCLUDED_KEY) or {}).items() if v >= keep_from}
+    state.update({str(i): day.isoformat() for i in ids})
+    pipeline_state.set_(session, INCLUDED_KEY, state)
 
 
 def threads_by_ids(session: Session, ids: Collection[uuid.UUID]) -> dict[uuid.UUID, Thread]:
