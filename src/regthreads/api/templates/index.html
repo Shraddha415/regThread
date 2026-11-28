@@ -57,7 +57,7 @@
       <div><dt>First of 2 dates</dt><dd>The rule has more than one date. The one that binds you may be a later one; open it to see them all.</dd></div>
       <div><dt>The number in a circle</dt><dd>The day of the month. Further right on the line means later.</dd></div>
     </dl>
-    <button class="btn" type="button" id="tour-replay">Replay the tour</button>
+    {% if tour_on %}<button class="btn" type="button" id="tour-replay">Replay the tour</button>{% endif %}
   </div>
 </details>
 
@@ -273,7 +273,7 @@
 {% endif %}
 {% endblock %}
 
-{% block after %}
+{% block after %}{% if tour_on %}
 <div class="tour" id="tour" hidden>
   <div class="spot" id="spot"></div>
   <div class="tip glass" id="tip" role="dialog" aria-labelledby="tip-h">
@@ -284,4 +284,4 @@
   </div>
 </div>
 <script src="{{ url_for('static', path='tour.js') }}?v={{ version }}" defer></script>
-{% endblock %}
+{% endif %}{% endblock %}

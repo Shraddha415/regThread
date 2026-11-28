@@ -235,45 +235,51 @@ def get_event(event_id: str) -> EventDetail:
         e = events_repo.get(s, ident)
         if e is None:
             raise ApiError(404, "not_found", "No such event.")
-        retained = events_repo.retention_and_text(s, ident)
-        has_text = retained is not None and retained[0] == RetentionPolicy.FULL and bool(retained[1])
-        thread = events_repo.thread_brief(s, e.thread_id)
-        base = summary_of(e).model_dump()
-        return EventDetail(
-            **base,
-            key_changes=list(e.key_changes),
-            effective_dates=list(e.effective_dates),
-            applies_to_exclusions=list(e.applies_to_exclusions),
-            applies_to_raw=e.applies_to_raw,
-            references_out=list(e.references_out),
-            reference_aliases=list(e.reference_aliases),
-            extraction_meta=dict(e.extraction_meta),
-            excerpt=e.excerpt,
-            raw_text_url=f"/api/v1/events/{e.id}/text" if has_text else None,
-            links=[
-                LinkOut(
-                    direction=direction,
-                    link_type=link.link_type.value,
-                    confidence=link.confidence,
-                    origin=link.origin.value,
-                    evidence=dict(link.evidence),
-                    other=summary_of(other),
-                )
-                for direction, link, other in events_repo.links_for(s, ident)
-            ],
-            companies=[
-                CompanyOut(key=c.key, name=c.name, relation=ec.relation, confidence=ec.confidence)
-                for c, ec in events_repo.companies_for(s, ident)
-            ],
-            thread=ThreadBrief(
-                id=thread.id,
-                title=thread.title,
-                current_effective_date=thread.current_effective_date,
-                member_count=thread.member_count,
+        return event_detail(s, e)
+
+
+def event_detail(s: Any, e: Event) -> EventDetail:
+    """The §7 `EventDetail` for one event (also the response of the review endpoint)."""
+    ident = e.id
+    retained = events_repo.retention_and_text(s, ident)
+    has_text = retained is not None and retained[0] == RetentionPolicy.FULL and bool(retained[1])
+    thread = events_repo.thread_brief(s, e.thread_id)
+    base = summary_of(e).model_dump()
+    return EventDetail(
+        **base,
+        key_changes=list(e.key_changes),
+        effective_dates=list(e.effective_dates),
+        applies_to_exclusions=list(e.applies_to_exclusions),
+        applies_to_raw=e.applies_to_raw,
+        references_out=list(e.references_out),
+        reference_aliases=list(e.reference_aliases),
+        extraction_meta=dict(e.extraction_meta),
+        excerpt=e.excerpt,
+        raw_text_url=f"/api/v1/events/{e.id}/text" if has_text else None,
+        links=[
+            LinkOut(
+                direction=direction,
+                link_type=link.link_type.value,
+                confidence=link.confidence,
+                origin=link.origin.value,
+                evidence=dict(link.evidence),
+                other=summary_of(other),
             )
-            if thread
-            else None,
+            for direction, link, other in events_repo.links_for(s, ident)
+        ],
+        companies=[
+            CompanyOut(key=c.key, name=c.name, relation=ec.relation, confidence=ec.confidence)
+            for c, ec in events_repo.companies_for(s, ident)
+        ],
+        thread=ThreadBrief(
+            id=thread.id,
+            title=thread.title,
+            current_effective_date=thread.current_effective_date,
+            member_count=thread.member_count,
         )
+        if thread
+        else None,
+    )
 
 
 @router.get("/events/{event_id}/text", response_class=PlainTextResponse)

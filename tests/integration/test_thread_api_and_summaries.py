@@ -325,8 +325,8 @@ def test_the_tick_through_embed_link_and_thread_is_idempotent(
     first = tick()
     assert first.ok, first.errors
     assert first.ran == [
-        "parse", "extract_rules", "extract_llm", "embed", "link_citations", "announcement_pairing", "similarity_links",
-        "thread", "thread_summary",
+        "parse", "extract_rules", "extract_llm", "embed", "link_citations", "link_companies", "announcement_pairing",
+        "similarity_links", "thread", "thread_summary",
     ]  # fmt: skip
 
     def state() -> tuple[Any, ...]:

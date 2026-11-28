@@ -1811,3 +1811,111 @@ the saved listings), gives it a root date and a later extension, and asserts `/t
 document", "Sets the current date" and "Moved from". `api/pages.py` was changed only for the search; the thread
 page handled real data as it was. The tick is also asserted idempotent end to end: a second tick makes no new
 rows, no new model call and changes no thread.
+
+### 2026-11-29 IST — D-138 · spec · SYSTEM_DESIGN §3.1 now lists `merge_refused`
+
+**What.** The `alert_kind` enum in §3.1 ends `'circuit_open','merge_refused'`, with a comment pointing at migration 0002
+and ADR 0001; the schema test no longer carries a "documented addition" exemption and instead asserts the spec lists
+the value while `0001_initial.py` (untouched) does not. Document and database now agree.
+
+### 2026-11-29 IST — D-139 · design · Non-`full` sources are ingested in memory; the excerpt is the feed's own summary
+
+**What.** For editorial, community and newsroom sources (retention `excerpt`/`metadata`) the driver fetches the
+article, holds the bytes in memory for the keyword gate's second look and the light pass, and writes **no file**:
+`storage_path` is NULL, `raw_documents.text` is the feed summary cut to 300 characters (`text_method = feed`), and
+`events.excerpt` is the same. With no feed summary nothing is kept at all — an earlier draft fell back to the first
+300 characters of the article, and the test that scans every column for a marker string caught it. This replaces the
+spool-then-purge route of D-094 for these sources; `full` sources are unchanged. Reddit's `author` is never parsed.
+
+### 2026-11-29 IST — D-140 · design · The keyword gate runs on title + feed summary before anything is stored
+
+**What.** §5.5's `editorial_gate` is applied by the driver (it can read `keywords.yaml`; adapters cannot). A gated
+item is counted in `FetchReport.gated` and never stored, so a second run sees it again and drops it again — gating
+needs no state. With the `relevance_gate` switch off everything passes.
+
+### 2026-11-29 IST — D-141 · design · Light extraction happens at fetch time and is stashed; the llm stage applies it
+
+**What.** The body is only in memory during the fetch, so §5.8's call is made there (budgeted by `Budget.check`, logged
+as purpose `extract_light`) and its answer is kept in `extraction_meta['light']`. The rules stage then runs as usual and
+the llm stage *applies* the stash (no second call). If the model was off or the budget spent at fetch time, the llm
+stage makes the call from the stored excerpt alone (F094). Within the rules' undecided band the model decides verticals
+and relevance, outside it the rules win (F058); the summary is always the model's own words. Budget exhaustion keeps the
+item and raises one `budget` alert.
+
+### 2026-11-29 IST — D-142 · spec · `ExtractionResult` gained `mentions_issuers`
+
+**What.** §6.1's `implements` and `reports_on` clauses need "the LLM's mentions of RBI/SEBI/NPCI/BSE". The full
+extraction schema got a required `mentions_issuers` (prompt rule 11), stored in `extraction_meta['llm']`; the light
+schema already had it. Identity fields are still never taken from model output: a mention only gates an edge.
+
+### 2026-11-29 IST — D-143 · design · Exchange and company posts are "attachers" (resolves F098)
+
+**What.** `company_response` is 0.55-0.75 but the thread merge threshold is 0.8, so a filing could never join a
+thread by the strong-edge rule. Fact events from `exchange`/`company` sources are attachers: their edges are excluded
+from strong-edge components, they attach to the thread of the document they respond to at the per-type leaf threshold
+(`company_response` 0.55, best edge first), they never merge two threads, and with nothing to respond to they root a
+thread of their own. `threads rebuild` handles components first and attachers after, and is stable on a second run.
+
+### 2026-11-29 IST — D-144 · design · The company layer (§6.4)
+
+**What.** `link/companies.py` matches `companies.name` and `aliases` with word boundaries over title + summary:
+`mentioned` 0.9; a company only the model named is 0.7; a filing's `company_key` gives `filer` 1.0; an RBI press release
+naming a watchlist company in a penalty or licence context also gets `affected` 0.9. Edges: `company_response` 0.75 from
+a citation of a regulator document by a filing, 0.55 from embeddings (filer's `regulated_as` meets the document's
+addressees with parents expanded, 45 days, cosine >= 0.75); `implements` 0.60 (NPCI document whose model mentions
+include RBI, an RBI document in the prior 60 days, cosine >= 0.75). Editorial `reports_on` now also needs a shared
+issuer mention or a shared company, otherwise two articles about "payments" would attach to every circular.
+
+### 2026-11-29 IST — D-145 · design · The digest (§8.1)
+
+**What.** One row per IST date (`digest_date` UNIQUE, `insert_once`), window = previous `window_end` to now (first run:
+24 hours; an explicit past `--date`: the 24 hours ending at the digest hour), measured on `events.created_at`.
+"Eligible" is relevance >= 0.5 and not only `other`. Delivery is per channel and gated three ways: the channel's
+switch, whether it is configured, and `sent_*_at` — so a second run neither rebuilds nor re-sends, a channel switched on
+later still catches up, "not configured" is a state and not a failure, and a send that raises records a `digest_failure`
+alert but keeps the stored digest. Senders are injectable; no credentials exist here and nothing was sent.
+
+### 2026-11-29 IST — D-146 · security · Everything external is escaped on its way into a digest
+
+**What.** Titles, summaries, issuers and subreddit names pass `md_escape` (which now also turns `<` and `>` into
+entities), and every link target passes `safe_url` (only `http(s)`, with whitespace, parentheses and quotes
+percent-encoded, otherwise `#`). A hostile title in the tests (`<script>` plus a `javascript:` link) is inert in the
+Markdown, the email HTML, the Telegram text and `/digests/{date}`. The tests found two gaps that were then fixed:
+`<` was not escaped and the summaries were not escaped at all.
+
+### 2026-11-29 IST — D-147 · design · Review, source-run and feature endpoints
+
+**What.** `POST /events/{id}/review` (key required): every value is validated before any is written, a `reviews` row per
+changed field, provenance `{source:'manual', reviewer, alt:[old]}`, status `reviewed` (so extraction stages never touch
+it again), `needs_review` cleared unless the reviewer set it, and `promote_to_gold` writes a `gold_items` row from the
+final values. `POST /sources/{key}/run` records the request in `pipeline_state` (one queued request per source) and
+returns 202; the scheduler's 60-second poll performs it, so the API process never makes a network call.
+`GET /features` and `PUT /features/{key}` (key required) are what the Settings page uses; they are the only way the
+page changes anything.
+
+### 2026-11-29 IST — D-148 · ui · Review and Settings send the key from a page field
+
+**What.** `/review` and `/settings` are read-only without JavaScript. Saving needs `admin.js`, which sends the key typed
+into the page as `X-API-Key`; it is never stored. When no key is configured on the server the pages say so in plain
+words, disable the controls and name `API_KEY` as the fix. Sources are shown read-only on Settings, with a pointer to
+`config/sources.yaml`, because some are off for a legal reason (BSE terms, Reddit's robots.txt) and a toggle would
+invite switching them on from a phone.
+
+### 2026-11-29 IST — D-149 · design · New switches, and what each one gates
+
+**What.** `news_layer` and `community_layer` stop their fetches before any request; `company_layer` skips the §6.4
+stage; `digest` stops the build; `digest_email` and `digest_telegram` each stop their own channel; `atom_feed` makes
+`/feed.xml` a 404; `guided_tour` decides whether `index.html` loads `tour.js` and shows the tour buttons. Each has a
+test, and a unit test asserts every registry key sits in exactly one Settings group.
+
+### 2026-11-29 IST — D-150 · ops · New sources, schedule and tests
+
+**What.** The tick gains `link_companies` (after citations); `pipeline.tick(with_digest=True)` also runs the digest
+(the scheduler's tick does; the plain CLI tick does not, so tests stay independent of the clock), and an explicit
+08:00 IST digest job plus a 60-second source-run poll are registered. Any *enabled* source with an adapter gets a fetch
+job: the four editorial feeds now do; BSE, NPCI and every Reddit source stay `enabled: false`. BSE, Reddit and the
+newsroom feed are exercised only on invented fixtures in `tests/fixtures/*/synthetic/` (each with a README saying so);
+the four editorial fixtures are the real saved feeds. BSE field drift raises `FieldDrift` instead of producing empty
+events. `sources discover-newsrooms` exists (it prints the RSS/Atom links a page advertises) and was never run; only
+its HTML parsing is tested. The integration conftest now also truncates `digests`, `gold_items` and `alerts`, which
+have no foreign key to `sources` and had been surviving between tests.

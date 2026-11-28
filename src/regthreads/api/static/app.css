@@ -381,6 +381,16 @@ table.facts, table.srcs { width: 100%; border-collapse: collapse; }
   *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; }
   @view-transition { navigation: none; }
 }
+/* Forms on the review and settings pages: existing colours and type only. */
+.fld-l { display: grid; gap: 4px; font-size: 0.875rem; font-weight: 600; max-width: 46rem; }
+.fld { font: inherit; font-weight: 400; color: var(--ink); background: var(--glass-2); border: 1px solid var(--hair); border-radius: 12px; padding: 8px 12px; min-height: 40px; max-width: 100%; }
+.fld:focus-visible { outline: 2.5px solid var(--teal); outline-offset: 2px; }
+textarea.fld { resize: vertical; }
+.review.is-done { opacity: 0.6; }
+.slot--setting { grid-template-columns: 6rem minmax(0, 1fr); align-items: start; }
+.digest-body { max-width: 74ch; line-height: 1.6; }
+.digest-body h1, .digest-body h2 { margin-top: 1.2em; }
+.digest-body ul { padding-left: 1.25rem; }
 @media print {
   .aurora, .bar, .filters, .rail-col, .pager, .skip, .tour, .guide { display: none; }
   .shell { padding: 0; max-width: none; }

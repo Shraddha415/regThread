@@ -23,12 +23,14 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from regthreads import __version__
+from regthreads import __version__, features
 from regthreads.db.engine import session
 from regthreads.db.models import ChangeType, DocKind, EffectiveDateKind, EntityType, Event, RunStatus, Thread, Vertical
+from regthreads.db.repo import digests as digests_repo
 from regthreads.db.repo import embeddings as embeddings_repo
-from regthreads.db.repo import entity_types, events, llm, pipeline_state, sources, threads
+from regthreads.db.repo import entity_types, events, llm, pipeline_state, reviews, sources, threads
 from regthreads.db.repo.events import EventFilter
+from regthreads.digest.render import body_html
 from regthreads.embed import model as embed_model
 from regthreads.settings import get_settings
 
@@ -299,6 +301,7 @@ def _base(request: Request, s: Any, now: dt.datetime, tz: ZoneInfo) -> dict[str,
         "profile_codes": [code for code, _ in profile],
         "sample": pipeline_state.get(s, SAMPLE_KEY) is not None,
         "monitor": _monitor(s, now, tz),
+        "tour_on": features.is_enabled(s, "guided_tour"),
         "here": request.url.path + (f"?{request.url.query}" if request.url.query else ""),
     }
 
@@ -506,6 +509,93 @@ def sources_page(request: Request) -> HTMLResponse:
         ]
         ctx.update(rows=rows)
         return templates.TemplateResponse(request, "sources.html", ctx)
+
+
+# --------------------------------------------------------------------------- digests, review, settings
+@router.get("/digests", response_class=HTMLResponse)
+def digests_page(request: Request) -> HTMLResponse:
+    tz, now = _tz(), dt.datetime.now(dt.UTC)
+    with session() as s:
+        ctx = _base(request, s, now, tz)
+        ctx.update(rows=digests_repo.list_all(s), hour=get_settings().digest_hour_ist)
+        return templates.TemplateResponse(request, "digests.html", ctx)
+
+
+@router.get("/digests/{day}", response_class=HTMLResponse)
+def digest_page(request: Request, day: str) -> HTMLResponse:
+    tz, now = _tz(), dt.datetime.now(dt.UTC)
+    try:
+        parsed = dt.date.fromisoformat(day)
+    except ValueError:
+        raise HTTPException(404, "No digest for that date.") from None
+    with session() as s:
+        digest = digests_repo.by_date(s, parsed)
+        if digest is None:
+            raise HTTPException(404, "No digest for that date.")
+        ctx = _base(request, s, now, tz)
+        stamp = "%-d %b, %H:%M"
+        ctx.update(
+            digest=digest,
+            body=body_html(digest.content_md),
+            start=digest.window_start.astimezone(tz).strftime(stamp),
+            end=digest.window_end.astimezone(tz).strftime(stamp),
+        )
+        return templates.TemplateResponse(request, "digest.html", ctx)
+
+
+def _why_flagged(event: Event) -> str:
+    return event.review_reason or "The machine marked this item as uncertain."
+
+
+@router.get("/review", response_class=HTMLResponse)
+def review_page(request: Request) -> HTMLResponse:
+    tz, now = _tz(), dt.datetime.now(dt.UTC)
+    with session() as s:
+        ctx = _base(request, s, now, tz)
+        rows = [
+            {
+                "id": e.id,
+                "title": e.title,
+                "issuer": e.issuer,
+                "published": e.published_at.astimezone(tz).strftime("%-d %b %Y"),
+                "ref": e.reference_number,
+                "why": _why_flagged(e),
+                "effective_date": e.effective_date.isoformat() if e.effective_date else "",
+                "applies_to": ", ".join(e.applies_to or []),
+                "change_type": e.change_type.value if e.change_type else "",
+                "summary": e.summary or "",
+            }
+            for e in reviews.review_queue(s)
+        ]
+        kinds = [("", "Not set")] + [(m.value, humanize(m.value)) for m in ChangeType]
+        ctx.update(
+            rows=rows,
+            kinds=kinds,
+            codes=[(t.code, t.label) for t in ctx["vocab"].values()],
+            key_configured=bool(get_settings().api_key.get_secret_value()),
+        )
+        return templates.TemplateResponse(request, "review.html", ctx)
+
+
+@router.get("/settings", response_class=HTMLResponse)
+def settings_page(request: Request) -> HTMLResponse:
+    tz, now = _tz(), dt.datetime.now(dt.UTC)
+    with session() as s:
+        ctx = _base(request, s, now, tz)
+        ctx.update(
+            groups=features.grouped(s),
+            sources=[
+                {
+                    "key": h.source.key,
+                    "name": h.source.name,
+                    "kind": humanize(h.source.source_type),
+                    "enabled": h.source.enabled,
+                }
+                for h in sources.list_with_health(s)
+            ],
+            key_configured=bool(get_settings().api_key.get_secret_value()),
+        )
+        return templates.TemplateResponse(request, "settings.html", ctx)
 
 
 @router.post("/profile")

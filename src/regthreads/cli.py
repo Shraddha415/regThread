@@ -468,6 +468,49 @@ def threads_backtest(since: str = typer.Option("2025-09-01", help="Root publishe
         typer.echo(threads.backtest(s, day).render(day))
 
 
+@sources_app.command("discover-newsrooms")
+def sources_discover_newsrooms(
+    urls: list[str] = typer.Argument(..., help="Newsroom or press pages to scan for RSS/Atom links."),
+) -> None:
+    """Print the feed links each page advertises, so a human can pick one for config/sources.yaml (§4.3).
+
+    One polite fetch per page. Never run by the test suite or by the build agent.
+    """
+    from regthreads.fetch.discover import find_feed_links
+    from regthreads.fetch.service import make_client
+
+    with make_client() as client:
+        for url in urls:
+            response = client.get(url)
+            feeds = find_feed_links(response.content, response.final_url)
+            typer.echo(f"{url}: {', '.join(feeds) if feeds else 'no feed link found'}")
+
+
+@app.command("digest")
+def digest_command(
+    dry_run: bool = typer.Option(False, "--dry-run", help="Print the Markdown; store and send nothing."),
+    date: str | None = typer.Option(None, "--date", help="IST date, YYYY-MM-DD (default today)."),
+) -> None:
+    """Build today's digest (§8.1): store it once per IST date, then deliver on configured channels."""
+    from regthreads.db.engine import session
+    from regthreads.digest import service
+
+    try:
+        day = dt.date.fromisoformat(date) if date else None
+    except ValueError as exc:
+        raise typer.BadParameter("--date must look like 2026-11-29") from exc
+    with session() as s:
+        if dry_run:
+            typer.echo(service.preview(s, day))
+            return
+        result = service.run(s, day=day)
+    if result.stage.skipped:
+        typer.echo("digest: switched off")
+        return
+    sent = "; ".join(result.sent.lines()) or "nothing to send"
+    typer.echo(f"digest: {'built' if result.created else 'already built'}; {sent}")
+
+
 @pipeline_app.command("tick")
 def pipeline_tick() -> None:
     """parse → rules → citations, once (§2.2). Reports which stages ran."""

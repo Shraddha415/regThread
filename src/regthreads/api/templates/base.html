@@ -23,7 +23,9 @@
     {% if monitor is defined %}
     <nav aria-label="Main">
       <a href="/"{% if request.url.path == "/" %} aria-current="page"{% endif %}>Briefing</a>
+      <a href="/digests"{% if request.url.path.startswith("/digests") %} aria-current="page"{% endif %}>Digests</a>
       <a href="/sources"{% if request.url.path == "/sources" %} aria-current="page"{% endif %}>Sources</a>
+      <a href="/settings"{% if request.url.path in ("/settings", "/review") %} aria-current="page"{% endif %}>Settings</a>
     </nav>
     <form class="search" action="/" role="search">
       <label class="vh" for="q">Search the archive</label>
@@ -31,7 +33,7 @@
       <input id="q" name="q" type="search" placeholder="Search a title, a reference number, or who it applies to" value="{{ f.q if f is defined else '' }}" maxlength="200" autocomplete="off">
     </form>
     <a class="pill pill--{{ monitor.state }}" href="/sources"><i aria-hidden="true"></i>{{ monitor.headline }}</a>
-    {% if request.url.path == "/" %}<button class="pill" type="button" id="tour-open">Take the tour</button>
+    {% if request.url.path == "/" and tour_on %}<button class="pill" type="button" id="tour-open">Take the tour</button>
     {% else %}<a class="pill" href="/#guide">How it works</a>{% endif %}
     {% endif %}
   </header>

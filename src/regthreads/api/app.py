@@ -77,11 +77,13 @@ def create_app() -> FastAPI:
         return JSONResponse(status_code=status, content=body)
 
     # §7 UI pages. Imported here so `/health` keeps working if a template is broken at import time.
-    from regthreads.api import errors, pages, v1, v1_threads
+    from regthreads.api import errors, pages, v1, v1_ops, v1_threads
 
     errors.install(app)
     app.include_router(v1.router)
     app.include_router(v1_threads.router)
+    app.include_router(v1_ops.router)
+    app.include_router(v1_ops.feed_router)
 
     app.mount("/static", StaticFiles(directory=pages.HERE / "static"), name="static")
     app.include_router(pages.router)

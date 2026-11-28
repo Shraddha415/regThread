@@ -88,40 +88,45 @@ data/              raw documents (gitignored)
 
 ## Current phase
 
-**Phase 3 — Linking and threads** (§12). Built and tested **offline only**: no site was fetched, no model was
-called (neither the LLM nor the embedding model), Tesseract is not installed. The Phase 1 live DoD is still unmet.
+**Phase 4 — Company, news and community layers; the digest; review; Settings** (§12). Built and tested **offline
+only**: no site was fetched, no model was called (neither the LLM nor the embedding model), nothing was emailed or
+sent to Telegram, Tesseract is not installed. The Phase 1 live DoD is still unmet.
 
-Built, with tests (`decision.md` D-090 … D-137):
+Built, with tests (`decision.md` D-090 … D-150):
 
-- Phases 1-2: RBI/SEBI/NPCI fetch (NPCI synthetic + disabled), parse + OCR seam, rules, citations, LLM extraction
-  with budget, evaluation harness, `/api/v1/events` + `/search` (D-090 … D-122)
-- `embed/{model,runner}.py`: injectable embedder, never downloads implicitly (`embed --download`), V13 query prefix
-  and truncation; a missing model skips the stage and the tick goes on
-- hybrid search (RRF k=60, depth 50, cosine floor 0.5) behind `/api/v1/search` and the UI search, keyword-only
-  fallback when there are no embeddings
-- `link/{pairing,similarity,threads}.py` and the rest of §6.1 that needs no company data; every number in
-  `config/linking.yaml`, validated at load; leaf attachment is per link type (community 0.35, F088)
-- `link/threads.py`: assign, recompute, rebuild (union-find, reconciles thread ids), merge with the 60-member
-  guardrail (`merge_refused` alert), split (suppresses the crossing edges); root = earliest addressed fact member;
-  a withdrawal clears the current date
-- migration `0002` + `docs/adr/0001-…`: the one departure from the §3 DDL (`alert_kind` gains `merge_refused`)
-- `extract/llm/thread_summary.py` (stale only, once a day, budgeted); `/api/v1/threads`, `/threads/{id}`,
-  `POST/DELETE /links`, `POST /threads/{id}/split` with `X-API-Key` (refused when no key is configured)
-- `pipeline.tick` = parse → rules → llm → embed → citations → pairing → similarity → thread → summaries; switches
-  `embeddings`, `similarity_links`, `announcement_pairing`, `threading`, `thread_summaries`; CLI `embed`,
-  `link run`, `threads run|rebuild|split|backtest`
+- Phases 1-3: RBI/SEBI/NPCI fetch (NPCI synthetic + disabled), parse + OCR seam, rules, citations, LLM extraction
+  with budget, evaluation harness, embeddings, hybrid search, pairing/similarity/threads, thread API
+- adapters `editorial`, `newsroom`, `reddit` (`fetch/adapters/feeds.py`) and `bse`: non-`full` sources are ingested in
+  memory, the keyword gate runs first, the article body is never written to disk or `raw_documents.text` (a test scans
+  every column for a marker), Reddit's `author` is never parsed; BSE raises `FieldDrift` on a changed response.
+  BSE, NPCI and all Reddit sources stay `enabled: false` and are tested on invented fixtures under
+  `tests/fixtures/*/synthetic/`; the four editorial fixtures are real saved feeds
+- §5.8 light extraction at fetch time (budgeted, logged as `extract_light`), applied by the llm stage;
+  `mentions_issuers` added to the extraction schema
+- `link/companies.py` (§6.4), `company_response` and the LLM-mention clauses of `implements`/`reports_on`; exchange and
+  company posts are *attachers* that never merge threads (D-143)
+- `digest/{build,render,send,service}.py`: one row per IST date, injectable SMTP/Telegram senders, per-channel
+  delivery, everything external escaped; CLI `digest [--dry-run] [--date]`, `sources discover-newsrooms` (never run)
+- API: `/digests`, `/digests/{date|latest}`, `/sources`, `/sources/{key}/health`, `POST /sources/{key}/run` (records
+  the request; the scheduler's 60-second poll runs it), `/stats`, `POST /events/{id}/review`, `/features`,
+  `PUT /features/{key}`, `/feed.xml`; writes need `X-API-Key` and are refused when none is configured
+- UI: `/digests`, `/digests/{date}`, `/review`, `/settings` (all switches in groups, sources read-only)
+- switches `news_layer`, `community_layer`, `company_layer`, `digest`, `digest_email`, `digest_telegram`, `atom_feed`,
+  `guided_tour`; `pipeline.tick` gains `link_companies`; the scheduler gains the 08:00 IST digest job
 
 **Not done / still unverified:**
 
-- **Neither the embedding model nor any LLM has run.** Every test uses fakes; the 0.5 vector floor, the
-  similarity thresholds and the thread guardrails are untuned and need real data and the backtest.
-- `implements` from an LLM field, embedding `reports_on`'s "shares a mention" clause and `company_response` need
-  Phase 4 data; `thread_reviews` (§11.4) is not built; `events.supersedes_event_id` is never written (F083).
-- SYSTEM_DESIGN §3.1 still omits `merge_refused`; the ADR is the record.
-- Phase 1/2 leftovers: live DoD, index pagination, V5/V6/V7, `alerts` for circuit-open/parse failure.
+- **Nothing has run against a real source, model, mail server or Telegram bot.** Every test uses fakes and synthetic
+  or saved fixtures. The BSE field names, the Reddit and newsroom feeds, and all thresholds are untuned.
+- No `newsroom_*` source is configured: the adapter exists, but which company feeds to watch is for the owner
+  (`sources discover-newsrooms <page>` prints candidates once network use is allowed).
+- `thread_reviews` (§11.4) is not built; `events.supersedes_event_id` is never written (F083); Phase 5's health
+  stage, alerts for circuit-open/parse failure, and business-hours staleness are not built.
+- Phase 1/2 leftovers: live DoD, index pagination, V5/V6/V7.
 
-Blocked on the owner: `CONTACT_EMAIL`; model credentials and `LLM_MODEL` (V12/V16); the BSE ruling (V8);
-someone to label the gold set; a one-time `regthreads embed --download` with network access.
+Blocked on the owner: `CONTACT_EMAIL`; model credentials and `LLM_MODEL` (V12/V16); the BSE ruling (V8); Reddit
+OAuth (an ADR); an `API_KEY` before Review/Settings can save anything; SMTP and Telegram settings before the digest is
+delivered anywhere; someone to label the gold set; a one-time `regthreads embed --download` with network access.
 
-First live steps, in order: `db upgrade` (applies 0002) → `sources sync` → `sources probe rbi_notifications` →
-`fetch rbi_notifications` → `embed --download` → `pipeline tick` → `threads backtest`.
+First live steps, in order: `db upgrade` → `sources sync` → `sources probe rbi_notifications` →
+`fetch rbi_notifications` → `embed --download` → `pipeline tick` → `digest --dry-run` → `threads backtest`.

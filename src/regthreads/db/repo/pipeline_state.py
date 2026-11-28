@@ -49,3 +49,30 @@ def get_updated_at(session: Session, key: str) -> dt.datetime | None:
     return session.execute(
         select(PipelineState.updated_at).where(PipelineState.key == key)
     ).scalar_one_or_none()
+
+
+RUN_REQUESTS_KEY = "source.run_requests"
+
+
+def queue_source_run(session: Session, source_key: str, *, now: dt.datetime | None = None) -> str:
+    """`POST /sources/{key}/run` (§7): record the request in ``pipeline_state``; the scheduler picks it up within 60 s.
+    Returns the request id. A repeat request for a source already queued reuses the queued one."""
+    import uuid
+
+    state = get(session, RUN_REQUESTS_KEY) or {"requests": []}
+    for request in state["requests"]:
+        if request["key"] == source_key:
+            return str(request["id"])
+    request_id = str(uuid.uuid4())
+    stamp = (now or dt.datetime.now(dt.UTC)).isoformat()
+    state["requests"].append({"id": request_id, "key": source_key, "at": stamp})
+    set_(session, RUN_REQUESTS_KEY, state)
+    return request_id
+
+
+def take_source_runs(session: Session) -> list[dict[str, Any]]:
+    """The queued requests, emptying the queue (the scheduler's 60-second poll)."""
+    state = get(session, RUN_REQUESTS_KEY) or {"requests": []}
+    if state["requests"]:
+        set_(session, RUN_REQUESTS_KEY, {"requests": []})
+    return list(state["requests"])

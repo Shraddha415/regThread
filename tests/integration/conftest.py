@@ -13,12 +13,12 @@ from sqlalchemy.orm import Session
 from regthreads.config_loader import load_config, sync_to_db
 
 #: Tables the pipeline writes. Truncating `sources` cascades to everything that references it.
-_STATE_KEYS = ("features", "link.watermark", "embed.watermark", "pipeline.tick")
+_STATE_KEYS = ("features", "link.watermark", "embed.watermark", "pipeline.tick", "source.run_requests")
 
 
 def _wipe(engine: Engine) -> None:
     with Session(bind=engine) as s:
-        for table in ("sources", "companies", "entity_types"):
+        for table in ("sources", "companies", "entity_types", "digests", "gold_items", "alerts"):
             s.execute(text(f"truncate table {table} restart identity cascade"))
         s.execute(text("delete from pipeline_state where key = any(:keys)"), {"keys": list(_STATE_KEYS)})
         s.commit()

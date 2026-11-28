@@ -30,6 +30,8 @@ def test_the_registry_describes_every_switch_in_plain_english() -> None:
     assert keys == [
         "fetch", "parse", "extract_rules", "link_citations", "ocr", "llm_extraction", "relevance_gate",
         "embeddings", "similarity_links", "announcement_pairing", "threading", "thread_summaries",
+        "news_layer", "community_layer", "company_layer", "digest", "digest_email", "digest_telegram",
+        "atom_feed", "guided_tour",
     ]  # fmt: skip
     for feature in features.REGISTRY:
         assert feature.label and feature.description and not feature.description.endswith("..")
@@ -66,6 +68,14 @@ def test_a_switch_persists_in_one_pipeline_state_row_and_merges(clean_db: Engine
             ("announcement_pairing", True),
             ("threading", True),
             ("thread_summaries", True),
+            ("news_layer", True),
+            ("community_layer", True),
+            ("company_layer", True),
+            ("digest", True),
+            ("digest_email", True),
+            ("digest_telegram", True),
+            ("atom_feed", True),
+            ("guided_tour", True),
         ]
         rows = s.execute(select(func.count()).select_from(PipelineState).where(PipelineState.key == "features")).scalar_one()
         assert rows == 1
@@ -74,8 +84,8 @@ def test_a_switch_persists_in_one_pipeline_state_row_and_merges(clean_db: Engine
 def test_a_stage_that_is_off_skips_cleanly_and_the_tick_says_so(
     clean_db: Engine, factory: SessionFactory, tmp_path: Path
 ) -> None:
-    stages = ["parse", "extract_rules", "extract_llm", "embed", "link_citations", "announcement_pairing",
-              "similarity_links", "thread", "thread_summary"]  # fmt: skip
+    stages = ["parse", "extract_rules", "extract_llm", "embed", "link_citations", "link_companies",
+              "announcement_pairing", "similarity_links", "thread", "thread_summary"]  # fmt: skip
     with factory() as s:
         for feature in features.REGISTRY:
             features.set_enabled(s, feature.key, False)

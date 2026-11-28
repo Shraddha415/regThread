@@ -41,7 +41,8 @@ def test_the_scheduler_registers_a_job_per_phase_1_source_and_the_tick() -> None
     jobs = {job.id: job for job in scheduler.build_scheduler().get_jobs()}
     assert set(jobs) == {
         "fetch:rbi_notifications", "fetch:rbi_press_releases", "fetch:rbi_circular_index", "fetch:rbi_drafts",
-        "fetch:sebi_rss", "pipeline.tick",
+        "fetch:sebi_rss", "pipeline.tick", "digest", "source.run_requests",
+        "fetch:editorial_entrackr", "fetch:editorial_medianama", "fetch:editorial_finshots", "fetch:editorial_et",
     }  # fmt: skip
     assert jobs["fetch:sebi_rss"].args == ("sebi_rss",)
     assert jobs["pipeline.tick"].trigger.interval == dt.timedelta(minutes=10)  # type: ignore[attr-defined]
@@ -75,7 +76,8 @@ def test_scheduler_runs_on_ist_with_a_single_worker_so_the_client_is_never_share
 
 def test_a_source_with_no_adapter_gets_no_job() -> None:
     ids = {job.id for job in scheduler.build_scheduler().get_jobs()}
-    assert not any("npci" in i or "bse" in i or "editorial" in i or "reddit" in i for i in ids)
+    # disabled sources get no job, whatever adapter exists for them
+    assert not any("npci" in i or "bse" in i or "reddit" in i for i in ids)
 
 
 def test_a_failing_job_is_logged_not_raised(monkeypatch: pytest.MonkeyPatch) -> None:

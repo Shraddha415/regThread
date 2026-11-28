@@ -393,3 +393,20 @@ def hybrid_search(
 def vector_ids_for_ui(session: Session, vector: list[float] | None, depth: int = 20) -> tuple[uuid.UUID, ...]:
     """The ids the UI search adds to its keyword matches (the vector half of the hybrid)."""
     return tuple(_vector_ids(session, vector, ApiFilter(), depth)) if vector is not None else ()
+
+
+def digest_eligible(session: Session, limit: int = 50) -> list[Event]:
+    """§7 `/feed.xml`: the newest events with ``relevance >= 0.5`` that are not only `other`."""
+    stmt = (
+        select(Event)
+        .where(
+            Event.relevance_score >= 0.5,
+            Event.verticals.overlap([Vertical.PAYMENTS, Vertical.LENDING]),
+            Event.extraction_status.in_(
+                (ExtractionStatus.RULES_DONE, ExtractionStatus.LLM_DONE, ExtractionStatus.REVIEWED)
+            ),
+        )
+        .order_by(Event.published_at.desc(), Event.id.desc())
+        .limit(limit)
+    )
+    return list(session.execute(stmt).scalars())

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+
+{% block main %}
+<header class="day">
+  <h1>Settings</h1>
+  <p class="lede">Every part of RegThreads can be switched on or off here. A switched-off part does nothing and says so in its log; nothing is lost, and switching it back on picks up where it left off.</p>
+</header>
+
+<section class="sec glass admin" data-admin aria-label="Access">
+  <h2>Access key</h2>
+  {% if key_configured %}
+  <p class="hint">Changing a switch is a change to the system, so it needs this installation's access key. It is sent with the change and never stored on the page.</p>
+  <label class="fld-l">Access key <input class="fld" id="api-key" type="password" autocomplete="off" placeholder="The API key of this installation"></label>
+  {% else %}
+  <p class="notice" role="note"><span><strong>No access key is set up, so the switches below can be read but not changed.</strong> To change them, set <span class="ref">API_KEY</span> to a long random value in the environment and restart. Until then, they can also be changed from the command line with <span class="ref">regthreads features disable &lt;name&gt;</span>.</span></p>
+  {% endif %}
+  <p class="hint" id="admin-status" role="status"></p>
+</section>
+
+{% for title, items in groups %}
+<section class="sec glass" aria-labelledby="g-{{ loop.index }}">
+  <h2 id="g-{{ loop.index }}">{{ title }}</h2>
+  <div class="slots">
+    {% for f, on in items %}
+    <div class="slot slot--setting">
+      <div>
+        <label class="tog" for="sw-{{ f.key }}">
+          <input type="checkbox" id="sw-{{ f.key }}" data-feature="{{ f.key }}"{% if on %} checked{% endif %}{% if not key_configured %} disabled{% endif %}>
+          <span>{{ "On" if on else "Off" }}</span>
+        </label>
+      </div>
+      <div>
+        <h3>{{ f.label }}</h3>
+        <p class="hint">{{ f.description }}</p>
+        <p class="ref">{{ f.key }}</p>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+
+<section class="sec glass" aria-labelledby="g-src">
+  <h2 id="g-src">Sources</h2>
+  <p class="hint">Which sites are read. These cannot be changed here: a source is switched on or off in <span class="ref">config/sources.yaml</span>, because some are off for a reason (a site that forbids automated access, an address not yet checked). The reason for each is in <span class="ref">docs/source-notes.md</span>.</p>
+  <div class="tscroll">
+  <table class="srcs">
+    <thead><tr><th scope="col">Source</th><th scope="col">Kind</th><th scope="col">State</th></tr></thead>
+    <tbody>
+      {% for s in sources %}
+      <tr>
+        <th scope="row">{{ s.name }}<span class="ref">{{ s.key }}</span></th>
+        <td data-label="Kind">{{ s.kind }}</td>
+        <td data-label="State"><span class="state state--{{ 'ok' if s.enabled else 'off' }}"><i aria-hidden="true"></i>{{ "Being read" if s.enabled else "Switched off" }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+<p class="hint">Items waiting for a person are on <a href="/review">the check list</a>.</p>
+{% endblock %}
+
+{% block after %}<script src="{{ url_for('static', path='admin.js') }}?v={{ version }}" defer></script>{% endblock %}
