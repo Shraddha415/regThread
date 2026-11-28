@@ -90,7 +90,7 @@ data/              raw documents (gitignored)
 
 **Phases 0-5 are code-complete and tested offline.** The build is finished; what is left is running it against the
 real world, which needs things only the owner can supply. About 1,700 tests pass (`ruff`, `mypy` and `pytest` green).
-Decisions: `decision.md` D-001 … D-161; operating guide: `docs/runbook.md`.
+Decisions: `decision.md` D-001 … D-170; operating guide: `docs/runbook.md`.
 
 **Code-complete and tested offline** (fakes, `httpx.MockTransport`, saved or synthetic fixtures):
 

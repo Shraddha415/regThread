@@ -25,7 +25,8 @@
       <a href="/"{% if request.url.path == "/" %} aria-current="page"{% endif %}>Briefing</a>
       <a href="/digests"{% if request.url.path.startswith("/digests") %} aria-current="page"{% endif %}>Digests</a>
       <a href="/sources"{% if request.url.path == "/sources" %} aria-current="page"{% endif %}>Sources</a>
-      <a href="/settings"{% if request.url.path in ("/settings", "/review") %} aria-current="page"{% endif %}>Settings</a>
+      <a href="/review"{% if request.url.path == "/review" %} aria-current="page"{% endif %}>To check</a>
+      <a href="/settings"{% if request.url.path == "/settings" %} aria-current="page"{% endif %}>Settings</a>
     </nav>
     <form class="search" action="/" role="search">
       <label class="vh" for="q">Search the archive</label>

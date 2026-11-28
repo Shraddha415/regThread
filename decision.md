@@ -2024,3 +2024,74 @@ rows made budget and alert tests depend on test order. All are now cleared, plus
 `backfill` (default off). Each has a test that turns it off and sees the part skip; the Settings page shows them in a new
 "Keeping watch" group (backfill under "Collecting", the alert channels under "Telling you about it"). Health is its own
 `:05` job; the tick only runs it with `with_health` / `pipeline tick --health`.
+
+### 2026-11-29 IST — D-162 · fix · The digest remembers what it has shown, in `pipeline_state`
+
+**What.** A document that was still being read (or not yet threaded) when a digest closed used to be filtered out of
+that digest and then fall before the next window, so it was never shown; with `threading` off no official circular
+appeared at all. Now a digest selects eligible events created in `[previous window end - 3 days, now)` that no earlier
+digest has shown, and official documents with no thread are listed in their own section ("Other official documents").
+"Already shown" is `pipeline_state['digest.included']` (`{event_id: ist_date}`, entries older than 30 days dropped),
+written by the repo layer when a digest is *stored*, not by a dry run. **Why not on the event:** writing an event moves
+`updated_at`, which makes the link, similarity and embed stages revisit it, and a column on `digests` would be a schema
+change. The first digest still covers 24 hours only.
+
+### 2026-11-29 IST — D-163 · security · The digest's Markdown cannot be turned into markup
+
+**What.** `md_escape` collapses every whitespace run (so no heading, list or paragraph can start inside a field), escapes
+`{ } # !` as well as `[ ] \ ` * _`, entity-encodes `< >`, and escapes a leading `-`, `+` or `1.`. `body_html` no longer
+uses the Markdown `extra` bundle (attr_list turned `{: onclick=... }` into attributes; it also brings tables and fenced
+code): core Markdown and `sane_lists` only. Every external field in `digest.md.j2` now goes through `md` (issuers
+and labels, sentiment, role, stale source names) and every URL through `url`. Tests render a hostile value in every field
+and assert that no tag outside a small allowlist and no attribute appears.
+
+### 2026-11-29 IST — D-164 · security · No bot token in logs; Telegram gets plain text, sent resumably
+
+**What.** `httpx`/`httpcore` loggers are held at WARNING, a processor after `format_exc_info` blanks
+`bot<digits>:<secret>` (and a bare id:secret) in any string value including tracebacks, and send failures log the
+exception type and HTTP status instead of `str(exc)`. Telegram messages are plain text (no `parse_mode`): legacy Markdown
+rejects an unescaped `_` (`COMPANY_RESPONSE`, source keys), which would have made every run fail and re-send. The digest
+is converted by `plain_text`, split to 4,000 characters and sent a part at a time; the number of parts delivered is kept
+in `pipeline_state['digest.telegram.<date>']` and committed after each part, so a failure on part 3 resumes at part 3.
+Alerts are plain text and cut to one message. Pending alerts are now delivered even when `health_checks` is off.
+
+### 2026-11-29 IST — D-165 · fix · A failed model call is charged its estimate
+
+**What.** A call that failed without a usage report (provider error, non-JSON answer) used to be logged at $0, so the
+daily cap undercounted anything billed. It is now logged at the pre-call estimate with `cost_source = 'estimate'`
+(`llm_calls.cost_source` is free text). This errs towards stopping early: a pure connection failure is also charged.
+
+### 2026-11-29 IST — D-166 · fix · Re-extraction compares the model with the rules, not with itself
+
+**What.** The rules stage stores `extraction_meta['rules_values']` (every field the merge compares, with its confidence,
+plus the vertical scores); `rules_state()` reads it, falling back to the columns for rows from before it existed. The
+merge also keeps `scores` in `meta['verticals']`. Before, after an `EXTRACTION_VERSION` bump the previous model answer
+looked like trusted rules output (confidence >= 0.85) and could never be corrected, and the scores that decide the
+undecided band had been overwritten.
+
+### 2026-11-29 IST — D-167 · fix · Threads follow their members' fields
+
+**What.** `threads.recompute_for_event` runs after a review and after an LLM extraction of a threaded fact event, and
+`threads.refresh_open` (job `thread_refresh`, 03:45 IST) re-derives every open thread so `settled`, which depends on the
+calendar, is re-evaluated. Light (non-fact) items do not affect a thread's date and are not hooked.
+
+### 2026-11-29 IST — D-168 · fix · A processed duplicate always survives the identity re-key
+
+**What.** In `apply_identity`, a row already past the rules stage (anything but `pending`) survives whatever the ages;
+two unprocessed rows keep the older. The old rule could delete a newer row that was a thread's root and fail on the
+foreign key. One earlier test that asserted the old direction was rewritten to say so.
+
+### 2026-11-29 IST — D-169 · fix · Extraction rules and the Reddit tail
+
+**What.** Exclusion clauses (`excluding`, `except`, `other than`, with or without "but") are found anywhere inside a
+parenthesis and outside one; what precedes them stays addressed. "N months/days/weeks from the date of issue" and
+"after N months of its issue" are relative dates (0.70) like "within ..."; the relative reading is tried before the
+immediate one. Reddit's "submitted by /u/NAME [link] [comments]" tail and any `u/handle` are removed before the excerpt
+is made and before the model is shown the post; the synthetic fixture now has the real shape.
+
+### 2026-11-29 IST — D-170 · ui · The review page
+
+**What.** The form no longer reuses the popover's sticky footer (`.form-actions`, normal flow). "Who it applies to" is a
+`<details>` checklist by label, grouped by regulator like the company picker and pre-ticked; the script sends the codes
+only if the selection changed. "To check" is in the top bar with its own highlight (Settings no longer lights up). Review
+now answers 409 for an event that has not been extracted.

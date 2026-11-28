@@ -347,3 +347,60 @@ def test_an_event_without_a_snapshot_still_works_from_its_columns(clean_db: Engi
         event = circular(s, "Rows from before the snapshot existed", DAY1, ExtractionStatus.RULES_DONE,
                          applies_to=["SCB"], applies_to_confidence=0.9)  # fmt: skip
         assert llm_runner.rules_state(event).applies_to == ["SCB"]
+
+
+# --------------------------------------------------------------------------- 14-16. the review page
+def _current_links(html: str) -> list[str]:
+    import re
+
+    return re.findall(r'<a href="(/[a-z]*)"[^>]*aria-current="page"', html)
+
+
+def _flagged_with_codes(s: Session) -> str:
+    from regthreads.db.repo import sources as sources_repo
+
+    source = sources_repo.get_by_key(s, "rbi_notifications")
+    assert source is not None
+    event = make_event(
+        s, source, title="Flagged for audience", needs_review=True, review_reason="Audience unclear",
+        status=ExtractionStatus.RULES_DONE, applies_to=["SCB", "NBFC"],
+    )  # fmt: skip
+    s.commit()
+    return str(event.id)
+
+
+def test_the_review_form_is_laid_out_in_normal_flow(client: TestClient, synced_db: Engine) -> None:
+    with Session(bind=synced_db) as s:
+        _flagged_with_codes(s)
+    page = client.get("/review").text
+    start = page.index('<form class="sec glass review"')
+    form = page[start : page.index("</form>", start)]
+    assert 'class="pop-actions"' not in form  # that class is the popover's sticky, negative-margin footer
+    assert 'class="form-actions"' in form
+    css = (__import__("pathlib").Path(__file__).parents[2] / "src/regthreads/api/static/app.css").read_text()
+    rule = next(line for line in css.splitlines() if line.startswith(".form-actions"))
+    assert "sticky" not in rule and "margin-bottom: -" not in rule and "bottom: -" not in rule
+
+
+def test_who_it_applies_to_is_a_checklist_by_label_not_a_box_of_codes(client: TestClient, synced_db: Engine) -> None:
+    with Session(bind=synced_db) as s:
+        event_id = _flagged_with_codes(s)
+    page = client.get("/review").text
+    form = page[page.index(f'data-review="{event_id}"') :]
+    assert "<details" in form and 'name="applies_to"' in form
+    assert 'placeholder="Codes separated' not in page  # no free-text box of raw codes
+    assert "Scheduled Commercial Banks" in form and "Non-Banking Financial Companies" in form  # the labels
+    ticked = __import__("re").findall(r'name="applies_to" value="([A-Z_]+)" checked', form)
+    assert sorted(ticked) == ["NBFC", "SCB"]
+    assert 'value="RRB"' in form and 'value="RRB" checked' not in form  # the rest are offered, unticked
+    assert 'data-applies-initial="NBFC,SCB"' in form or 'data-applies-initial="SCB,NBFC"' in form
+
+
+def test_the_top_bar_highlights_the_page_you_are_on_and_links_the_review_queue(
+    client: TestClient, synced_db: Engine
+) -> None:
+    assert _current_links(client.get("/review").text) == ["/review"]
+    assert _current_links(client.get("/settings").text) == ["/settings"]
+    assert _current_links(client.get("/digests").text) == ["/digests"]
+    assert _current_links(client.get("/sources").text) == ["/sources"]
+    assert 'href="/review"' in client.get("/").text  # reachable from the briefing's top bar

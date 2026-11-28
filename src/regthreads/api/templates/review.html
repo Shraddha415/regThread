@@ -24,7 +24,22 @@
     <p class="hint">{{ r.why }}</p>
   </header>
   <label class="fld-l">Date it starts to apply <input class="fld" type="date" name="effective_date" value="{{ r.effective_date }}" data-initial="{{ r.effective_date }}"></label>
-  <label class="fld-l">Who it applies to <input class="fld" name="applies_to" value="{{ r.applies_to }}" data-initial="{{ r.applies_to }}" list="codes" placeholder="Codes separated by commas, for example PA, PPI_ISSUER"></label>
+  <details class="who" data-applies-initial="{{ r.applies_list|join(',') }}">
+    <summary>Who it applies to <span class="hint" data-picked>{{ r.applies_list|length }} picked</span></summary>
+    <div class="types">
+      {% if everyone %}<fieldset><legend>Everyone</legend>
+        <label><input type="checkbox" name="applies_to" value="{{ everyone.code }}"{% if everyone.code in r.applies_list %} checked{% endif %}> {{ everyone.label }}</label>
+      </fieldset>{% endif %}
+      {% for regulator, group in vocab_groups %}
+      <fieldset>
+        <legend>Regulated by {{ regulator }}</legend>
+        {% for t in group %}
+        <label><input type="checkbox" name="applies_to" value="{{ t.code }}"{% if t.code in r.applies_list %} checked{% endif %}> {{ t.label }}</label>
+        {% endfor %}
+      </fieldset>
+      {% endfor %}
+    </div>
+  </details>
   <label class="fld-l">Kind of change
     <select class="fld" name="change_type" data-initial="{{ r.change_type }}">
       {% for value, label in kinds %}<option value="{{ value }}"{% if value == r.change_type %} selected{% endif %}>{{ label }}</option>{% endfor %}
@@ -32,10 +47,9 @@
   </label>
   <label class="fld-l">Summary <textarea class="fld" name="summary" rows="3" data-initial="{{ r.summary }}">{{ r.summary }}</textarea></label>
   <label class="fld-l"><span><input type="checkbox" name="promote_to_gold"> Also keep this as a worked example for measuring accuracy</span></label>
-  <div class="pop-actions"><button class="btn" type="submit"{% if not key_configured %} disabled{% endif %}>Save as checked</button><span class="hint" data-result role="status"></span></div>
+  <div class="form-actions"><button class="btn" type="submit"{% if not key_configured %} disabled{% endif %}>Save as checked</button><span class="hint" data-result role="status"></span></div>
 </form>
 {% endfor %}
-<datalist id="codes">{% for code, label in codes %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</datalist>
 {% endif %}
 {% endblock %}
 

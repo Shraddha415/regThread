@@ -387,6 +387,10 @@ table.facts, table.srcs { width: 100%; border-collapse: collapse; }
 .fld:focus-visible { outline: 2.5px solid var(--teal); outline-offset: 2px; }
 textarea.fld { resize: vertical; }
 .review.is-done { opacity: 0.6; }
+.form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 4px; }
+.who { max-width: 46rem; }
+.who > summary { cursor: pointer; font-size: 0.875rem; font-weight: 600; padding: 6px 0; }
+.who .hint { margin-left: 8px; font-weight: 400; }
 .slot--setting { grid-template-columns: 6rem minmax(0, 1fr); align-items: start; }
 .digest-body { max-width: 74ch; line-height: 1.6; }
 .digest-body h1, .digest-body h2 { margin-top: 1.2em; }

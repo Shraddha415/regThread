@@ -27,6 +27,13 @@
     });
   });
 
+  document.querySelectorAll("details.who").forEach(function (who) {
+    who.addEventListener("change", function () {
+      var n = who.querySelectorAll("input[name=applies_to]:checked").length;
+      who.querySelector("[data-picked]").textContent = n + " picked";
+    });
+  });
+
   document.querySelectorAll("form[data-review]").forEach(function (form) {
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
@@ -36,15 +43,19 @@
       var fields = {};
       form.querySelectorAll("[data-initial]").forEach(function (el) {
         if (el.value === el.dataset.initial) { return; }
-        if (el.name === "applies_to") {
-          fields.applies_to = el.value.split(",").map(function (c) { return c.trim(); }).filter(Boolean);
-        } else if (el.name === "effective_date") {
+        if (el.name === "effective_date") {
           fields.effective_date = el.value || null;
           if (el.value) { fields.effective_date_kind = "explicit"; }
         } else {
           fields[el.name] = el.value || null;
         }
       });
+      var who = form.querySelector("[data-applies-initial]");
+      if (who) {
+        var before = who.dataset.appliesInitial.split(",").filter(Boolean).sort().join(",");
+        var picked = Array.prototype.map.call(who.querySelectorAll("input[name=applies_to]:checked"), function (b) { return b.value; });
+        if (picked.slice().sort().join(",") !== before) { fields.applies_to = picked; }
+      }
       fetch("/api/v1/events/" + form.dataset.review + "/review", {
         method: "POST", headers: headers(),
         body: JSON.stringify({ fields: fields, reviewer: reviewer.trim(), promote_to_gold: form.elements.promote_to_gold.checked })

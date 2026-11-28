@@ -567,7 +567,7 @@ def review_page(request: Request) -> HTMLResponse:
                 "ref": e.reference_number,
                 "why": _why_flagged(e),
                 "effective_date": e.effective_date.isoformat() if e.effective_date else "",
-                "applies_to": ", ".join(e.applies_to or []),
+                "applies_list": list(e.applies_to or []),
                 "change_type": e.change_type.value if e.change_type else "",
                 "summary": e.summary or "",
             }
@@ -577,7 +577,7 @@ def review_page(request: Request) -> HTMLResponse:
         ctx.update(
             rows=rows,
             kinds=kinds,
-            codes=[(t.code, t.label) for t in ctx["vocab"].values()],
+            everyone=ctx["vocab"].get("RE_ALL"),
             key_configured=bool(get_settings().api_key.get_secret_value()),
         )
         return templates.TemplateResponse(request, "review.html", ctx)
