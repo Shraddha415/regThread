@@ -179,8 +179,23 @@ class EdgeThresholds(_Strict):
     supersedes_confidence: float = 0.90
     implements_confidence: float = 0.80
     reports_on_confidence: float = 0.65
+    #: §6.1 `company_response`: a filing that cites the reference; or, by embedding, a nearby similar document
+    #: for a company regulated as one of its addressees.
+    company_response_confidence: float = 0.75
+    company_response_embedding_confidence: float = 0.55
+    company_response_cosine_min: float = 0.75
+    company_response_window_days: int = Field(default=45, ge=0)
+    #: §6.1 `implements` from an LLM mention: NPCI text mentions RBI, an RBI document in the 60 days before.
+    implements_embedding_confidence: float = 0.60
+    implements_cosine_min: float = 0.75
+    implements_window_days: int = Field(default=60, ge=0)
 
-    _v = field_validator("*")(_unit)
+    @model_validator(mode="after")
+    def _ranges(self) -> EdgeThresholds:
+        for name in type(self).model_fields:
+            if name.endswith(("confidence", "cosine_min")):
+                _unit(getattr(self, name))
+        return self
 
 
 class PairingThresholds(_Strict):
@@ -221,7 +236,7 @@ class ThreadThresholds(_Strict):
     settled_after_days: int = Field(default=90, gt=0)
     second_thread_min_confidence: float = 0.6
     leaf_attach_min_confidence: dict[str, float] = Field(
-        default_factory=lambda: {"default": 0.45, "discusses": 0.35, "reports_on": 0.45}
+        default_factory=lambda: {"default": 0.45, "discusses": 0.35, "reports_on": 0.45, "company_response": 0.55}
     )
     summary_max_per_day: int = Field(default=1, gt=0)
 

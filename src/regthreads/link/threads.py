@@ -286,8 +286,40 @@ def assign_leaf(session: Session, event: Event, cfg: LinkingFile) -> set[uuid.UU
     return touched
 
 
+def is_attacher(event: Event) -> bool:
+    return event.is_fact_source and event.source_type in repo.ATTACHER_TYPES
+
+
+def assign_attacher(session: Session, event: Event, cfg: LinkingFile) -> set[uuid.UUID]:
+    """F098: an exchange filing or company post is a fact event, but its edges (`company_response` 0.55-0.75, `cites`)
+    are leaf-strength. It attaches to the thread of the regulatory document it responds to - at the per-type
+    threshold, best edge first - and never merges two threads. With nothing to respond to it roots a thread of its
+    own."""
+    t = cfg.threads
+    before = {m.thread_id for m in repo.memberships(session, event.id)}
+    best: tuple[float, uuid.UUID] | None = None
+    for link, thread_id, _pub in repo.leaf_edges(session, event.id):
+        if link.confidence >= t.leaf_threshold(link.link_type.value) and (
+            best is None or (link.confidence, str(thread_id)) > (best[0], str(best[1]))
+        ):
+            best = (link.confidence, thread_id)
+    if best is not None:
+        if {m.thread_id for m in repo.memberships(session, event.id)} != {best[1]}:
+            repo.replace_memberships(session, event.id, [(best[1], MemberRole.COMPANY_RESPONSE, best[0], None)])
+    elif not before:
+        thread = repo.create(session, event.title, event.id)
+        repo.replace_memberships(session, event.id, [(thread.id, MemberRole.ROOT, 1.0, None)])
+        before = {thread.id}
+    touched = before | ({best[1]} if best else set())
+    for tid in touched:
+        recompute(session, tid, t)
+    return touched
+
+
 def assign(session: Session, event: Event, cfg: LinkingFile | None = None) -> set[uuid.UUID]:
     cfg = cfg or load_linking()
+    if is_attacher(event):
+        return assign_attacher(session, event, cfg)
     return assign_fact(session, event, cfg) if event.is_fact_source else assign_leaf(session, event, cfg)
 
 
@@ -348,9 +380,11 @@ def rebuild(
     cfg = cfg or load_linking()
     t = cfg.threads
     scope = set(thread_ids) if thread_ids is not None else None
-    events = repo.all_fact_events(session)
+    every = repo.all_fact_events(session)
     if scope is not None:
-        events = [e for e in events if e.thread_id in scope]
+        every = [e for e in every if e.thread_id in scope]
+    attachers = [e for e in every if is_attacher(e)]
+    events = [e for e in every if not is_attacher(e)]
     by_id = {e.id: e for e in events}
     uf = _UnionFind()
     for e in events:
@@ -417,6 +451,8 @@ def rebuild(
                 )
         touched.add(home)
 
+    for filing in attachers:  # after the components exist, so there is a thread to respond to
+        touched |= assign_attacher(session, filing, cfg)
     for leaf in repo.leaves_with_edges(session, scope):
         touched |= assign_leaf(session, leaf, cfg)
     for tid in sorted(touched | old_threads, key=str):

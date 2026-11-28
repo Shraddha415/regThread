@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from regthreads import features
 from regthreads.config_loader import CitationThresholds, EdgeThresholds, load_linking
-from regthreads.db.models import ChangeType, DocKind, Event, LinkOrigin, LinkType
+from regthreads.db.models import ChangeType, DocKind, Event, LinkOrigin, LinkType, SourceType
 from regthreads.db.repo import citations as repo
 from regthreads.db.repo import pipeline_state
 from regthreads.logging import get_logger
@@ -89,6 +89,7 @@ def _typed_edge(session: Session, citing: Event, counts: _Counts) -> None:
 
 
 MASTER_KINDS = (DocKind.MASTER_DIRECTION, DocKind.MASTER_CIRCULAR)
+REGULATORS = frozenset({"RBI", "SEBI", "NPCI"})
 
 
 def _link(
@@ -125,6 +126,13 @@ def _link(
                     evidence,
                 )
             )
+        if citing.source_type in (SourceType.EXCHANGE, SourceType.COMPANY) and target_issuer in REGULATORS:
+            created.append(
+                repo.upsert_link(
+                    session, citing.id, target_id, LinkType.COMPANY_RESPONSE, edges.company_response_confidence,
+                    LinkOrigin.RULE, evidence,
+                )
+            )  # fmt: skip
         says_supersedes = (
             ref in set((citing.extraction_meta or {}).get("supersedes", [])) or citing.doc_kind in MASTER_KINDS
         )

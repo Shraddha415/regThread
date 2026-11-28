@@ -422,3 +422,52 @@ def test_the_backtest_report_counts_multi_issuer_threads_and_oversized_ones(worl
     assert "2026-09: 1 multi-issuer thread(s)" in text and "pending references unresolved: 0" in text
     assert "must still be confirmed by a person" in text
     assert th.backtest(s, dt.date(2027, 1, 1)).by_month == {}
+
+
+# --------------------------------------------------------------------------- F098: exchange/company attachers (Phase 4)
+def test_a_filing_attaches_to_the_thread_it_responds_to_and_never_merges_two(clean_db: Engine) -> None:
+    with Session(bind=clean_db) as s:
+        rbi = make_source(s)
+        bse = make_source(s, "bse_announcements", issuer="BSE", source_type=SourceType.EXCHANGE, is_fact_source=True)
+        a, b = fact(s, rbi, "Circular A", 0), fact(s, rbi, "Circular B", 1)
+        th.run(s)
+        filing = fact(s, bse, "Intimation about the circular", 3, doc_kind=DocKind.EXCHANGE_FILING)
+        link(s, filing, a, LinkType.COMPANY_RESPONSE, 0.75)
+        link(s, filing, b, LinkType.COMPANY_RESPONSE, 0.6)
+        th.run(s)
+        assert thread_of(s, filing).id == thread_of(s, a).id != thread_of(s, b).id  # best edge wins; no merge
+        assert roles(s, thread_of(s, a))["Intimation about the circular"] == "company_response"
+        assert s.execute(select(func.count()).select_from(Thread)).scalar_one() == 2
+
+
+def test_a_filing_with_nothing_to_respond_to_roots_a_thread_of_its_own_and_a_weak_edge_does_not_attach(
+    clean_db: Engine,
+) -> None:
+    with Session(bind=clean_db) as s:
+        rbi = make_source(s)
+        bse = make_source(s, "bse_announcements", issuer="BSE", source_type=SourceType.EXCHANGE, is_fact_source=True)
+        circular = fact(s, rbi, "Circular", 0)
+        th.run(s)
+        lone = fact(s, bse, "Unrelated filing", 2, doc_kind=DocKind.EXCHANGE_FILING)
+        weak = fact(s, bse, "Weakly related filing", 2, doc_kind=DocKind.EXCHANGE_FILING)
+        link(s, weak, circular, LinkType.COMPANY_RESPONSE, 0.40)  # below the 0.55 leaf threshold
+        th.run(s)
+        assert thread_of(s, lone).id != thread_of(s, circular).id
+        assert thread_of(s, weak).id != thread_of(s, circular).id
+
+
+def test_rebuild_keeps_attachers_out_of_the_strong_components_and_is_stable(clean_db: Engine) -> None:
+    with Session(bind=clean_db) as s:
+        rbi = make_source(s)
+        bse = make_source(s, "bse_announcements", issuer="BSE", source_type=SourceType.EXCHANGE, is_fact_source=True)
+        a, b = fact(s, rbi, "Circular A", 0), fact(s, rbi, "Circular B", 1)
+        filing = fact(s, bse, "Filing about both", 3, doc_kind=DocKind.EXCHANGE_FILING)
+        link(s, filing, a, LinkType.COMPANY_RESPONSE, 0.75)
+        link(s, filing, b, LinkType.COMPANY_RESPONSE, 0.75)  # would bridge A and B if it counted as a strong edge
+        th.run(s)
+        th.rebuild(s)
+        assert thread_of(s, a).id != thread_of(s, b).id
+        assert thread_of(s, filing).id in {thread_of(s, a).id, thread_of(s, b).id}
+        first = snapshot(s)
+        th.rebuild(s)
+        assert snapshot(s) == first

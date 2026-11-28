@@ -18,10 +18,12 @@ import datetime as dt
 from sqlalchemy.orm import Session
 
 from regthreads import features
-from regthreads.config_loader import SimilarityThresholds, load_linking
+from regthreads.config_loader import EdgeThresholds, SimilarityThresholds, load_linking
 from regthreads.db.models import Event, LinkOrigin, LinkType, SourceType
 from regthreads.db.repo import citations as citations_repo
+from regthreads.db.repo import companies as companies_repo
 from regthreads.db.repo import embeddings as embeddings_repo
+from regthreads.db.repo import entity_types as entity_types_repo
 from regthreads.db.repo import links as repo
 from regthreads.db.repo import pipeline_state
 from regthreads.logging import get_logger
@@ -42,7 +44,7 @@ def similar_confidence(cosine: float, cfg: SimilarityThresholds) -> float | None
 
 
 def edge_for(
-    a: Event, b: Event, cosine: float, cfg: SimilarityThresholds
+    a: Event, b: Event, cosine: float, cfg: SimilarityThresholds, *, shares_mention: bool = True
 ) -> tuple[Event, Event, LinkType, float] | None:
     """The edge (src, dst, type, confidence) between two events, or ``None``."""
     if a.is_fact_source and b.is_fact_source:
@@ -58,26 +60,116 @@ def edge_for(
         return (
             (leaf, fact, LinkType.DISCUSSES, cfg.discusses_confidence) if cosine >= cfg.discusses_cosine_min else None
         )
-    return (leaf, fact, LinkType.REPORTS_ON, cfg.reports_on_confidence) if cosine >= cfg.reports_on_cosine_min else None
+    # §6.1: an editorial `reports_on` also needs a shared issuer or company mention
+    ok = cosine >= cfg.reports_on_cosine_min and shares_mention
+    return (leaf, fact, LinkType.REPORTS_ON, cfg.reports_on_confidence) if ok else None
 
 
-def run(session: Session, *, cfg: SimilarityThresholds | None = None, limit: int = 500) -> StageReport:
+def shares_mention(session: Session, leaf: Event, fact: Event) -> bool:
+    """The `reports_on` clause of §6.1: the item names the document's issuer (``light.mentions_issuers``), or
+    both mention one company (``event_companies``)."""
+    light = (leaf.extraction_meta or {}).get("light") or {}
+    if fact.issuer.lower() in {str(i).lower() for i in light.get("mentions_issuers", [])}:
+        return True
+    linked = companies_repo.companies_of(session, [leaf.id, fact.id])
+    mine = {c.id for c, _ in linked.get(leaf.id, [])}
+    return bool(mine & {c.id for c, _ in linked.get(fact.id, [])})
+
+
+def covered_codes(codes: list[str], children: dict[str, set[str]]) -> set[str]:
+    """A code covers its descendants (§4.7), so a company regulated as a payments bank is addressed by SCB."""
+    out: set[str] = set()
+    stack = list(codes)
+    while stack:
+        code = stack.pop()
+        if code not in out:
+            out.add(code)
+            stack.extend(children.get(code, ()))
+    return out
+
+
+def regulatory_edge(
+    session: Session,
+    event: Event,
+    other: Event,
+    cosine: float,
+    edges: EdgeThresholds,
+    children: dict[str, set[str]],
+) -> tuple[Event, Event, LinkType, float] | None:
+    """The two §6.1 clauses that need company or issuer-mention data, tried in both orientations:
+
+    * ``company_response`` 0.55: a filing / company post and a regulator document within 45 days, cosine >= 0.75,
+      and the filer's ``regulated_as`` intersects the document's addressees (parents expanded);
+    * ``implements`` 0.60: an NPCI document whose LLM mentions include RBI, an RBI document in the 60 days before
+      it, cosine >= 0.75.
+    """
+    for x, y in ((event, other), (other, event)):
+        gap = abs((x.published_at - y.published_at).total_seconds()) / 86400
+        if (
+            x.source_type in (SourceType.EXCHANGE, SourceType.COMPANY)
+            and y.source_type == SourceType.REGULATOR
+            and cosine >= edges.company_response_cosine_min
+            and gap <= edges.company_response_window_days
+        ):
+            filers = [
+                c for c, link in companies_repo.companies_of(session, [x.id]).get(x.id, []) if link.relation == "filer"
+            ]
+            addressed = covered_codes(list(y.applies_to or []), children) - set(y.applies_to_exclusions or [])
+            if any(set(c.regulated_as) & addressed for c in filers):
+                return x, y, LinkType.COMPANY_RESPONSE, edges.company_response_embedding_confidence
+        mentions = ((x.extraction_meta or {}).get("llm") or {}).get("mentions_issuers", [])
+        before = (x.published_at - y.published_at).total_seconds() / 86400
+        if (
+            x.issuer == "NPCI"
+            and y.issuer == "RBI"
+            and x.source_type == y.source_type == SourceType.REGULATOR
+            and "RBI" in mentions
+            and cosine >= edges.implements_cosine_min
+            and 0 <= before <= edges.implements_window_days
+        ):
+            return x, y, LinkType.IMPLEMENTS, edges.implements_embedding_confidence
+    return None
+
+
+def run(
+    session: Session,
+    *,
+    cfg: SimilarityThresholds | None = None,
+    edges: EdgeThresholds | None = None,
+    limit: int = 500,
+) -> StageReport:
     if not features.is_enabled(session, "similarity_links"):
         log.info("similarity.skipped", reason="feature 'similarity_links' is switched off")
         return StageReport("similarity_links", skipped=True)
-    thresholds = cfg or load_linking().similarity
+    linking = load_linking()
+    thresholds = cfg or linking.similarity
+    edge_cfg = edges or linking.edges
+    children: dict[str, set[str]] = {}
+    for entity in entity_types_repo.list_all(session):
+        if entity.parent_code:
+            children.setdefault(entity.parent_code, set()).add(entity.code)
+    window = max(thresholds.window_days, edge_cfg.company_response_window_days, edge_cfg.implements_window_days)
     state = pipeline_state.get(session, pipeline_state.LINK_WATERMARK_KEY) or {}
     raw = state.get(WATERMARK_FIELD)
     watermark = dt.datetime.fromisoformat(raw) if raw else None
     batch = repo.embedded_since(session, watermark, limit)
     created = 0
     for event, _stamp in batch:
-        for other, cosine in embeddings_repo.nearest(
-            session, event.id, window_days=thresholds.window_days, k=thresholds.neighbours
-        ):
+        for other, cosine in embeddings_repo.nearest(session, event.id, window_days=window, k=thresholds.neighbours):
             if repo.any_link_between(session, event.id, other.id):
                 continue
-            edge = edge_for(event, other, cosine, thresholds)
+            edge = regulatory_edge(session, event, other, cosine, edge_cfg, children)
+            if edge is None:
+                gap = abs((event.published_at - other.published_at).total_seconds()) / 86400
+                if gap > thresholds.window_days:
+                    continue
+                leaf, fact = (event, other) if not event.is_fact_source else (other, event)
+                mention = (
+                    shares_mention(session, leaf, fact)
+                    if not leaf.is_fact_source and leaf.source_type != SourceType.COMMUNITY
+                    else True
+                )
+                edge = edge_for(event, other, cosine, thresholds, shares_mention=mention)
             if edge is None:
                 continue
             src, dst, link_type, conf = edge

@@ -10,6 +10,13 @@ edges:
   supersedes_confidence: 0.90     # "in supersession of <ref>" / a master document's rescission list
   implements_confidence: 0.80     # an NPCI circular that cites an RBI reference (also creates `cites`)
   reports_on_confidence: 0.65     # an editorial item whose cited reference resolves
+  company_response_confidence: 0.75            # a filing / company post that cites the reference
+  company_response_embedding_confidence: 0.55  # cosine >= company_response_cosine_min, within the window, and the
+  company_response_cosine_min: 0.75            #   company's regulated_as intersects the document's addressees (expanded)
+  company_response_window_days: 45
+  implements_embedding_confidence: 0.60        # NPCI document whose LLM mentions include RBI, RBI document in the window
+  implements_cosine_min: 0.75
+  implements_window_days: 60
 
 pairing:                          # §6.3 same-issuer announcement pairing
   window_days: 3
@@ -40,4 +47,5 @@ threads:
     default: 0.45
     discusses: 0.35
     reports_on: 0.45
+    company_response: 0.55   # a filing attaches to the thread it responds to (F098); it never merges threads
   summary_max_per_day: 1          # §5.7: at most one regeneration per thread per day

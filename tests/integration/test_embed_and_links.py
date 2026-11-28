@@ -145,11 +145,15 @@ def test_editorial_and_community_items_link_to_facts_at_their_own_thresholds(cle
         fact = ev(s, rbi, "FACT doc", 0)
         story = ev(s, editorial, "STORY doc", 1, doc_kind=DocKind.ARTICLE)
         post = ev(s, community, "POST doc", 1, doc_kind=DocKind.POST)
-        embedded(s, {"FACT": axis(0), "STORY": at_cosine(0, 1, 0.79), "POST": at_cosine(0, 2, 0.81)})
+        quiet = ev(s, editorial, "QUIET doc", 1, doc_kind=DocKind.ARTICLE)
+        story.extraction_meta = {"light": {"mentions_issuers": ["RBI"]}}  # Phase 4: reports_on needs a shared mention
+        s.flush()
+        embedded(s, {"FACT": axis(0), "STORY": at_cosine(0, 1, 0.79), "POST": at_cosine(0, 2, 0.81), "QUIET": at_cosine(0, 3, 0.79)})
         similarity.run(s)
         got = {(link.src_event_id, link.dst_event_id): (link.link_type.value, link.confidence) for link in s.execute(select(EventLink)).scalars()}
         assert got[(story.id, fact.id)] == ("reports_on", pytest.approx(0.45))
         assert got[(post.id, fact.id)] == ("discusses", pytest.approx(0.35))
+        assert (quiet.id, fact.id) not in got  # same closeness, but it names neither the issuer nor a company
         assert (story.id, post.id) not in got and (post.id, story.id) not in got  # two leaves never link
 
 
@@ -329,3 +333,39 @@ def test_the_ui_search_also_finds_what_only_the_vector_half_finds(api) -> None: 
     keyword_only = client.get("/", params={"q": "tokenisation"})
     assert keyword_only.status_code == 200 and "Stored credentials framework" not in keyword_only.text
     assert "Tokenisation rules for cards" in keyword_only.text
+
+
+# --------------------------------------------------------------------------- Phase 4 edges (§6.1, §6.4)
+def test_a_company_filing_responds_to_a_regulator_document_that_addresses_the_filer(clean_db: Engine) -> None:
+    from regthreads.db.models import Company
+    from regthreads.db.repo import companies as companies_repo
+
+    with Session(bind=clean_db) as s:
+        company = Company(key="example", name="Example Payments", aliases=[], regulated_as=["PA"], enabled=True)
+        s.add(company)
+        s.flush()
+        rbi = make_source(s)
+        bse = make_source(s, "bse_announcements", issuer="BSE", source_type=SourceType.EXCHANGE)
+        addressed = ev(s, rbi, "ADDRESSED doc", 0, applies_to=["PA"])
+        elsewhere = ev(s, rbi, "ELSEWHERE doc", 0, applies_to=["NO_SUCH_TYPE"])
+        filing = ev(s, bse, "FILING doc", 10, doc_kind=DocKind.EXCHANGE_FILING)
+        companies_repo.link_event_company(s, filing.id, company.id, "filer", 1.0, "listing")
+        embedded(s, {"ADDRESSED": axis(0), "ELSEWHERE": at_cosine(0, 3, 0.8), "FILING": at_cosine(0, 1, 0.8)})
+        similarity.run(s)
+        got = {(link.src_event_id, link.dst_event_id): (link.link_type.value, link.confidence) for link in s.execute(select(EventLink)).scalars()}
+        assert got[(filing.id, addressed.id)] == ("company_response", pytest.approx(0.55))
+        assert (filing.id, elsewhere.id) not in got  # close in meaning, but not a document that addresses the filer
+
+
+def test_an_npci_document_that_mentions_rbi_implements_an_earlier_rbi_document(clean_db: Engine) -> None:
+    with Session(bind=clean_db) as s:
+        rbi = make_source(s)
+        npci = make_source(s, "npci_upi", issuer="NPCI")
+        direction = ev(s, rbi, "DIRECTION doc", 0)
+        circular = ev(s, npci, "CIRCULAR doc", 20, extraction_meta={"llm": {"mentions_issuers": ["RBI"]}})
+        silent = ev(s, npci, "SILENT doc", 20)  # same closeness, no mention of RBI
+        embedded(s, {"DIRECTION": axis(0), "CIRCULAR": at_cosine(0, 1, 0.8), "SILENT": at_cosine(0, 2, 0.8)})
+        similarity.run(s)
+        got = {(link.src_event_id, link.dst_event_id): (link.link_type.value, link.confidence) for link in s.execute(select(EventLink)).scalars()}
+        assert got[(circular.id, direction.id)] == ("implements", pytest.approx(0.60))
+        assert got.get((silent.id, direction.id), ("none",))[0] != "implements"  # at most a weak "similar" edge

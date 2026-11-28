@@ -20,6 +20,7 @@ from regthreads.db.models import (
     LinkType,
     LlmCall,
     MemberRole,
+    SourceType,
     Thread,
     ThreadMember,
     ThreadMerge,
@@ -28,6 +29,8 @@ from regthreads.db.models import (
 #: §6.6: edges of these types never make a strong edge.
 WEAK_TYPES = (LinkType.SIMILAR, LinkType.DISCUSSES, LinkType.REPORTS_ON)
 MASTER_KINDS = (DocKind.MASTER_DIRECTION, DocKind.MASTER_CIRCULAR)
+#: Fact events from these sources respond to a regulatory thread rather than form one (F098).
+ATTACHER_TYPES = (SourceType.EXCHANGE, SourceType.COMPANY)
 _THREADABLE = (ExtractionStatus.RULES_DONE, ExtractionStatus.LLM_DONE, ExtractionStatus.REVIEWED)
 
 
@@ -120,6 +123,8 @@ def strong_edges(session: Session, min_confidence: float, event_ids: Collection[
             EventLink.link_type.not_in(WEAK_TYPES),
             src.is_fact_source,
             dst.is_fact_source,
+            src.source_type.not_in(ATTACHER_TYPES),  # F098: a filing attaches, it never merges threads
+            dst.source_type.not_in(ATTACHER_TYPES),
             func.coalesce(EventLink.evidence["suppressed"].astext, "false") != "true",
             ~and_(EventLink.link_type == LinkType.SUPERSEDES, src.doc_kind.in_(MASTER_KINDS)),
         )
