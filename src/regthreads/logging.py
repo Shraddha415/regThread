@@ -66,6 +66,29 @@ def _redact(value: Any, depth: int = 0) -> Any:
     return value
 
 
+#: A Telegram bot token travels in the *URL* (`/bot<id>:<secret>/sendMessage`), so no key name gives it away.
+_TOKEN_VALUE_RE = re.compile(r"bot\d+:[A-Za-z0-9_-]{20,}|\b\d{6,}:[A-Za-z0-9_-]{30,}")
+
+
+def _scrub(value: Any, depth: int = 0) -> Any:
+    if isinstance(value, str):
+        return _TOKEN_VALUE_RE.sub(REDACTED, value)
+    if depth >= _MAX_DEPTH:
+        return value
+    if isinstance(value, MutableMapping):
+        return {k: _scrub(v, depth + 1) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_scrub(v, depth + 1) for v in value]
+    return value
+
+
+def scrub_token_values(
+    _logger: Any, _method_name: str, event_dict: MutableMapping[str, Any]
+) -> MutableMapping[str, Any]:
+    """structlog processor: blank a bot token wherever it appears inside a string (messages, errors, tracebacks)."""
+    return {k: _scrub(v) for k, v in event_dict.items()}
+
+
 def redact_secrets(
     _logger: Any, _method_name: str, event_dict: MutableMapping[str, Any]
 ) -> MutableMapping[str, Any]:
@@ -93,6 +116,7 @@ def configure_logging(level: str = "INFO", *, json_output: bool = True) -> None:
         redact_secrets,
         structlog.processors.StackInfoRenderer(),
         structlog.processors.format_exc_info,
+        scrub_token_values,  # after format_exc_info, so a traceback that quotes the URL is scrubbed too
     ]
     renderer: structlog.typing.Processor = (
         structlog.processors.JSONRenderer()
@@ -117,6 +141,10 @@ def configure_logging(level: str = "INFO", *, json_output: bool = True) -> None:
     root = logging.getLogger()
     root.handlers = [handler]
     root.setLevel(numeric_level)
+    # httpx logs every request URL at INFO, and the Telegram URL contains the bot token. Quiet at the source as well
+    # as scrubbing the value: a secret that is never logged cannot be leaked by a pattern that misses it.
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(max(logging.WARNING, numeric_level))
 
 
 def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:

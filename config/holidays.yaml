@@ -1,0 +1,8 @@
+# RBI bank holidays (§8.2): business-hours staleness skips these dates for regulator and exchange sources.
+#
+# OWNER ITEM (Appendix A, V15): the real list is on the RBI website ("Bank Holidays") and is maintained by hand
+# once a year. It has NOT been entered here: no site was consulted. Until it is, the list below is empty and
+# staleness is computed on Mon-Fri 09:00-19:00 IST alone, which is correct but will flag a source one working
+# day late after each public holiday. Add dates as YYYY-MM-DD under the year they fall in.
+holidays:
+  2026: []

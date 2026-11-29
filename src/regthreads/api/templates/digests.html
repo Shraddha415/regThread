@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Digests{% endblock %}
+
+{% block main %}
+<header class="day">
+  <h1>Daily digests</h1>
+  <p class="lede">{% if rows %}One summary each morning of what changed, kept here so you can look back. {{ rows|length }} so far.{% else %}No digest has been written yet. The first one is built at {{ hour }}:00 IST, or by running <span class="ref">regthreads digest</span>.{% endif %}</p>
+</header>
+
+{% if rows %}
+<section class="sec glass" aria-label="Digests, newest first">
+  <div class="slots">
+    {% for d in rows %}
+    <div class="slot">
+      <div class="date"><b>{{ d.digest_date.day }}</b><span>{{ d.digest_date.strftime("%b %Y") }}</span></div>
+      <div>
+        <h2><a href="/digests/{{ d.digest_date.isoformat() }}">{{ d.digest_date.strftime("%A, %-d %B %Y") }}</a></h2>
+        <p class="hint">{{ d.event_count }} {{ "item" if d.event_count == 1 else "items" }}.
+          {% if d.sent_email_at or d.sent_telegram_at %}Sent{% if d.sent_email_at %} by email{% endif %}{% if d.sent_telegram_at %}{{ " and" if d.sent_email_at }} on Telegram{% endif %}.{% else %}Not sent anywhere; read it here.{% endif %}</p>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+<p class="hint">The same items can be followed from a feed reader: <a href="/feed.xml">/feed.xml</a>.</p>
+{% endblock %}

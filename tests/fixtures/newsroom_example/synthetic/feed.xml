@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Synthetic company newsroom</title>
+    <link>https://newsroom.example.invalid/</link>
+    <item>
+      <title>Example Payments receives RBI payment aggregator authorisation</title>
+      <link>https://newsroom.example.invalid/pa-authorisation</link>
+      <guid>syn-news-1</guid>
+      <pubDate>Tue, 22 Sep 2026 10:00:00 +0530</pubDate>
+      <description>&lt;p&gt;Example Payments has received RBI authorisation to operate as a payment aggregator.&lt;/p&gt;</description>
+    </item>
+  </channel>
+</rss>

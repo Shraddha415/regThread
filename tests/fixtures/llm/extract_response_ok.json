@@ -1,0 +1,26 @@
+{
+  "doc_kind": "circular",
+  "summary": "Payment aggregators must tighten merchant onboarding checks from 1 April 2027. The change applies to authorised payment aggregators and PPI issuers.",
+  "key_changes": [
+    "Enhanced merchant due diligence before onboarding",
+    "Compliance required from 1 April 2027"
+  ],
+  "change_type": "new",
+  "change_type_confidence": 0.9,
+  "effective_date": "2027-04-01",
+  "effective_date_kind": "explicit",
+  "effective_date_confidence": 0.95,
+  "effective_dates": [
+    {"date": "2027-04-01", "scope": "all payment aggregators", "is_deadline": false}
+  ],
+  "applies_to": ["PA", "PPI_ISSUER"],
+  "applies_to_exclusions": [],
+  "applies_to_confidence": 0.9,
+  "references_out": ["RBI/2025-26/148", "not a reference at all"],
+  "verticals": ["payments"],
+  "relevance_score": 0.92,
+  "mentions_issuers": ["RBI"],
+  "mentions_companies": ["Acme Pay"],
+  "needs_review": false,
+  "review_reason": null
+}

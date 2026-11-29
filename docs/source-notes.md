@@ -535,3 +535,29 @@ uv run regthreads llm probe --model gemini/gemini-2.5-flash-lite --write-notes
 ```
 
 §13.4-11 keeps `LLM_MODEL` empty in `.env.example` until that probe records a PASS.
+
+
+---
+
+## Phase 1 — what the saved fixtures say about RBI and SEBI (offline, 2026-11-29)
+
+No site was contacted. Everything below was read from `tests/fixtures/{rbi_notifications,rbi_press_releases,
+rbi_circular_index,rbi_drafts,sebi_rss}`, which the 2026-09-24 probe saved. Nothing here resolves a VERIFY
+row; it records what the adapters were written against so a live run can check it.
+
+| Fact | Evidence in the fixture | Used by |
+|---|---|---|
+| The RBI notification and press-release RSS `<description>` is the **whole document** (CDATA HTML table: reference, date, addressee, body) | `rbi_notifications/listing.xml` item 1: `RBI/2026-2027/269`, `A.P. (DIR Series) Circular No. 22`, date, `All Category – I Authorised Dealer Banks`, `Madam/Sir`, body | `RbiRssAdapter.inline_body` (D-091) |
+| `<pubDate>` has **no zone** (`Wed, 23 Sep 2026 16:55:00`); read as IST | same file | `fetch/rss.py` (D-093) |
+| The index's `Id` equals the feed link's `Id` (13712 ↔ `RBI/2026-2027/269` in both) | `rbi_circular_index/listing.html` row 1 vs the feed | index → `NotificationUser.aspx?Id=<n>&Mode=0` |
+| The index link is an unterminated `<a class="link2" href="BS_CircularIndexDisplay.aspx?Id=N">ref<BR>dept-ref</td>`; *Meant For* is mostly `&nbsp;&nbsp` | listing.html | `RbiCircularIndexAdapter` |
+| Drafts rows: `td.tableheader` date (`Sep 11, 2026`), then `a.link2` → `BS_PressReleaseDisplay.aspx?prid=N` (unquoted `href`) and a `…rbidocs.rbi.org.in/…PDF` link | `rbi_drafts/listing.html` | `RbiDraftsAdapter` |
+| A press release's own number is in the **footer** (`Press Release: 2026-2027/1174`); citations use `2019-2020/1947` and `2026-27/1106` forms | all ten items in `rbi_press_releases/listing.xml` | `refs.analyse` (D-098) |
+| 2026 RBI *Directions* have **no addressee line**; the entity is in the title's parenthesis | items 2–6, 8–10 of the notification feed | `applies_to` title fallback (D-100) |
+| A top-level reference can carry a department: `RBI/DOR/2026-27/472` | `rbi_notifications` item 8's text | `RBI_TOP` keeps `dept` (F048) |
+| SEBI `pubDate` is date-only: `23 Sep, 2026 +0530`; the item id is the `_104676` suffix; the feed's channel `<link>` is the feed URL | `sebi_rss/listing.xml` | `SebiRssAdapter` |
+
+**Not in any fixture, so still open:** an RBI landing page (V5: PDF link and body selectors), a SEBI landing
+page (V6: `div` selector, PDF link), any RBI/SEBI PDF, the circular index's postback pagination. The first
+live `sources probe rbi_notifications` should save a landing page and a PDF as fixtures; until then the
+tests serve synthetic ones and say so.

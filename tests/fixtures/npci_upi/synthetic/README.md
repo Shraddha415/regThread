@@ -1,0 +1,1 @@
+SYNTHETIC. These files were written by hand from SYSTEM_DESIGN section 4.3's description of an NPCI product page; no NPCI response looks like this. NPCI answers 403 to a self-identifying client (docs/source-notes.md, V7), and the saved `../listing.html` is an SPA shell with no circulars in it. Replace these with a real listing when V7 is resolved.

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, verdict, addressees, date_block, phase_line %}
+{% block title %}{{ thread.title }}{% endblock %}
+
+{% block main %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Briefing</a></nav>
+
+<article class="doc">
+  <header class="doc-head">
+    <h1>{{ thread.title }}</h1>
+    <p class="meta">
+      <span>{{ thread.issuers|join(" and ") }}</span>
+      <span>{{ thread.member_count }} {{ "document" if thread.member_count == 1 else "documents" }}</span>
+    </p>
+  </header>
+
+  <section class="when{{ ' is-near' if days is not none and 0 <= days <= 30 }}{{ ' is-other' if addressed is false }}">
+    {% if thread.current_effective_date %}
+      {{ date_block(thread.current_effective_date, days) }}
+      <div>
+        <h2>Current date: {{ thread.current_effective_date|fmt_date }}</h2>
+        {% if moved_from %}<p class="moved">Moved from <s>{{ moved_from|fmt_date }}</s>. The document that moved it is marked below.</p>{% endif %}
+        {{ phase_line(timeline|selectattr("sets_date")|map(attribute="phase")|first) }}
+        <p>{{ verdict(addressed, profile) }}</p>
+      </div>
+    {% else %}
+      <div><h2>No effective date</h2><p>None of the documents in this thread sets a date.</p></div>
+    {% endif %}
+  </section>
+
+  {% if thread.summary %}
+  <section>
+    <h2>The story so far</h2>
+    <p class="prose">{{ thread.summary }}</p>
+  </section>
+  {% endif %}
+
+  <section>
+    <h2>Timeline</h2>
+    <ol class="slots slots--log">
+      {% for r in timeline %}
+      <li class="slot{{ ' is-leaf' if not r.e.is_fact_source }}">
+        {{ date_block(r.published.date(), small=true) }}
+        <ul class="items">
+          <li class="item">
+            <p class="role">{{ {"root": "Original document", "editorial": "News coverage", "community": "Discussion"}.get(r.role.value, r.role|humanize) }}{% if r.sets_date %} <span class="sets">Sets the current date</span>{% endif %}</p>
+            <a class="title" href="/events/{{ r.e.id }}">{{ r.e.title }}</a>
+            <p class="meta">
+              <span>{{ r.e.issuer }}</span>
+              {% if r.e.doc_kind %}<span>{{ r.e.doc_kind|humanize }}</span>{% endif %}
+              {% if r.e.reference_number %}<span class="ref">{{ r.e.reference_number }}</span>{% endif %}
+            </p>
+            {% if r.e.summary %}<p class="sum">{{ r.e.summary }}</p>{% endif %}
+            <p class="who-line">
+              {% if r.effective and r.e.is_fact_source %}<span class="eff">{{ r.effective }}</span>{% endif %}
+              {{ addressees(r.e, vocab, 2) }}
+            </p>
+            {% if r.link %}
+            <p class="edge">In this thread because it {{ {"announces": "announces the original", "extends": "extends its deadline", "amends": "amends it", "withdraws": "withdraws it", "clarifies": "clarifies it", "implements": "implements it", "reports_on": "reports on it", "cites": "cites it", "supersedes": "supersedes it", "company_response": "responds to it", "discusses": "discusses it", "similar": "is similar"}[r.link.link_type.value] }}.
+              <span class="by by--{{ 'rule' if r.link.origin.value == 'rule' else 'llm' }}">Matched by {{ {"rule": "a rule", "llm": "the model", "embedding": "similarity", "manual": "a person"}[r.link.origin.value] }} · {{ (r.link.confidence * 100)|round|int }}% sure</span>
+            </p>
+            {% endif %}
+          </li>
+        </ul>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+</article>
+{% endblock %}

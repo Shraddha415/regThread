@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}To check{% endblock %}
+
+{% block main %}
+<header class="day">
+  <h1>Items to check</h1>
+  <p class="lede">{% if rows %}{{ rows|length }} {{ "item was" if rows|length == 1 else "items were" }} flagged because the machine was not sure. Compare each with the original notice, correct what is wrong, and save. A saved item is marked as checked by a person and is never changed by the machine again.{% else %}Nothing is waiting. Items appear here when a date, an audience or a kind of change could not be read with confidence.{% endif %}</p>
+</header>
+
+{% if rows %}
+<section class="sec glass admin" data-admin aria-label="Who is checking">
+  <h2>Before you start</h2>
+  <label class="fld-l">Your name <input class="fld" id="reviewer" autocomplete="name" placeholder="Shown in the history of every change"></label>
+  <label class="fld-l">Access key <input class="fld" id="api-key" type="password" autocomplete="off" placeholder="The API key of this installation"></label>
+  {% if not key_configured %}<p class="notice" role="note"><span><strong>No access key is set up on this installation, so saving is switched off.</strong> Set <span class="ref">API_KEY</span> in the environment and restart. You can still read everything below.</span></p>{% endif %}
+  <p class="hint" id="admin-status" role="status"></p>
+</section>
+
+{% for r in rows %}
+<form class="sec glass review" data-review="{{ r.id }}" data-enabled="{{ 'yes' if key_configured else 'no' }}">
+  <header>
+    <h2><a href="/events/{{ r.id }}">{{ r.title }}</a></h2>
+    <p class="meta"><span>{{ r.issuer }}</span><span>{{ r.published }}</span>{% if r.ref %}<span class="ref">{{ r.ref }}</span>{% endif %}</p>
+    <p class="hint">{{ r.why }}</p>
+  </header>
+  <label class="fld-l">Date it starts to apply <input class="fld" type="date" name="effective_date" value="{{ r.effective_date }}" data-initial="{{ r.effective_date }}"></label>
+  <details class="who" data-applies-initial="{{ r.applies_list|join(',') }}">
+    <summary>Who it applies to <span class="hint" data-picked>{{ r.applies_list|length }} picked</span></summary>
+    <div class="types">
+      {% if everyone %}<fieldset><legend>Everyone</legend>
+        <label><input type="checkbox" name="applies_to" value="{{ everyone.code }}"{% if everyone.code in r.applies_list %} checked{% endif %}> {{ everyone.label }}</label>
+      </fieldset>{% endif %}
+      {% for regulator, group in vocab_groups %}
+      <fieldset>
+        <legend>Regulated by {{ regulator }}</legend>
+        {% for t in group %}
+        <label><input type="checkbox" name="applies_to" value="{{ t.code }}"{% if t.code in r.applies_list %} checked{% endif %}> {{ t.label }}</label>
+        {% endfor %}
+      </fieldset>
+      {% endfor %}
+    </div>
+  </details>
+  <label class="fld-l">Kind of change
+    <select class="fld" name="change_type" data-initial="{{ r.change_type }}">
+      {% for value, label in kinds %}<option value="{{ value }}"{% if value == r.change_type %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="fld-l">Summary <textarea class="fld" name="summary" rows="3" data-initial="{{ r.summary }}">{{ r.summary }}</textarea></label>
+  <label class="fld-l"><span><input type="checkbox" name="promote_to_gold"> Also keep this as a worked example for measuring accuracy</span></label>
+  <div class="form-actions"><button class="btn" type="submit"{% if not key_configured %} disabled{% endif %}>Save as checked</button><span class="hint" data-result role="status"></span></div>
+</form>
+{% endfor %}
+{% endif %}
+{% endblock %}
+
+{% block after %}{% if rows %}<script src="{{ url_for('static', path='admin.js') }}?v={{ version }}" defer></script>{% endif %}{% endblock %}

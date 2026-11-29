@@ -7,8 +7,8 @@ entity_types:
   - {code: RRB,             regulator: RBI,  label: "Regional Rural Banks",              aliases: ["regional rural banks", "rrbs"], parent_code: SCB}
   - {code: LAB,             regulator: RBI,  label: "Local Area Banks",                  aliases: ["local area banks", "labs"], parent_code: SCB}
   - {code: UCB,             regulator: RBI,  label: "Primary (Urban) Co-operative Banks", aliases: ["primary (urban) co-operative banks", "urban co-operative banks", "ucbs"]}
-  - {code: STCB_DCCB,       regulator: RBI,  label: "State and District Central Co-operative Banks", aliases: ["state co-operative banks", "district central co-operative banks", "stcbs", "dccbs"]}
-  - {code: AD_BANK,         regulator: RBI,  label: "Authorised Dealer Category-I banks", aliases: ["authorised dealer category-i banks", "authorised dealer category - i banks", "ad category-i banks", "authorised banks", "authorised persons"]}
+  - {code: STCB_DCCB,       regulator: RBI,  label: "State and District Central Co-operative Banks", aliases: ["state co-operative banks", "district central co-operative banks", "rural co-operative banks", "stcbs", "dccbs"]}
+  - {code: AD_BANK,         regulator: RBI,  label: "Authorised Dealer Category-I banks", aliases: ["authorised dealer category-i banks", "authorised dealer category - i banks", "category-i authorised dealer banks", "category-i authorised dealers", "ad category-i banks", "authorised banks", "authorised persons"]}
   # RBI — non-banks (lending)
   - {code: NBFC,            regulator: RBI,  label: "Non-Banking Financial Companies",   aliases: ["non-banking financial companies", "nbfcs", "all nbfcs", "non banking financial companies"]}
   - {code: NBFC_MFI,        regulator: RBI,  label: "NBFC-MFIs",                         aliases: ["nbfc-mfis", "microfinance institutions"], parent_code: NBFC}

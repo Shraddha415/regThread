@@ -17,6 +17,7 @@ cross-file checks that no single file can make on its own:
 
 from __future__ import annotations
 
+import datetime as dt
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -25,6 +26,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
+from regthreads.db.models import LinkType
 from regthreads.db.repo import companies as companies_repo
 from regthreads.db.repo import entity_types as entity_types_repo
 from regthreads.db.repo import sources as sources_repo
@@ -158,6 +160,150 @@ class KeywordsFile(_Strict):
     applies_to_hints: AppliesToHints
     sebi_gate: Gate
     editorial_gate: Gate
+
+
+# --------------------------------------------------------------------------- linking.yaml (§6.1)
+class CitationThresholds(_Strict):
+    exact_confidence: float = Field(default=0.95, ge=0, le=1)
+    trigram_confidence: float = Field(default=0.85, ge=0, le=1)
+    trigram_min_similarity: float = Field(default=0.90, ge=0, le=1)
+    cited_date_tolerance_days: int = Field(default=3, ge=0)
+
+
+def _unit(v: float) -> float:
+    if not 0.0 <= v <= 1.0:
+        raise ValueError(f"must be between 0 and 1, got {v}")
+    return v
+
+
+class EdgeThresholds(_Strict):
+    supersedes_confidence: float = 0.90
+    implements_confidence: float = 0.80
+    reports_on_confidence: float = 0.65
+    #: §6.1 `company_response`: a filing that cites the reference; or, by embedding, a nearby similar document
+    #: for a company regulated as one of its addressees.
+    company_response_confidence: float = 0.75
+    company_response_embedding_confidence: float = 0.55
+    company_response_cosine_min: float = 0.75
+    company_response_window_days: int = Field(default=45, ge=0)
+    #: §6.1 `implements` from an LLM mention: NPCI text mentions RBI, an RBI document in the 60 days before.
+    implements_embedding_confidence: float = 0.60
+    implements_cosine_min: float = 0.75
+    implements_window_days: int = Field(default=60, ge=0)
+
+    @model_validator(mode="after")
+    def _ranges(self) -> EdgeThresholds:
+        for name in type(self).model_fields:
+            if name.endswith(("confidence", "cosine_min")):
+                _unit(getattr(self, name))
+        return self
+
+
+class PairingThresholds(_Strict):
+    window_days: int = Field(default=3, ge=0)
+    min_title_jaccard: float = 0.5
+    announces_confidence: float = 0.85
+
+    _v = field_validator("min_title_jaccard", "announces_confidence")(_unit)
+
+
+class SimilarityThresholds(_Strict):
+    neighbours: int = Field(default=20, gt=0)
+    window_days: int = Field(default=30, ge=0)
+    similar_cosine_min: float = 0.80
+    similar_cosine_max: float = 0.95
+    similar_confidence_min: float = 0.40
+    similar_confidence_max: float = 0.60
+    reports_on_cosine_min: float = 0.78
+    reports_on_confidence: float = 0.45
+    discusses_cosine_min: float = 0.80
+    discusses_confidence: float = 0.35
+
+    @model_validator(mode="after")
+    def _ranges(self) -> SimilarityThresholds:
+        for name in type(self).model_fields:
+            if name not in ("neighbours", "window_days"):
+                _unit(getattr(self, name))
+        if self.similar_cosine_max <= self.similar_cosine_min:
+            raise ValueError("similar_cosine_max must exceed similar_cosine_min")
+        if self.similar_confidence_max < self.similar_confidence_min:
+            raise ValueError("similar_confidence_max must not be below similar_confidence_min")
+        return self
+
+
+class ThreadThresholds(_Strict):
+    strong_min_confidence: float = 0.8
+    max_members: int = Field(default=60, gt=1)
+    settled_after_days: int = Field(default=90, gt=0)
+    second_thread_min_confidence: float = 0.6
+    leaf_attach_min_confidence: dict[str, float] = Field(
+        default_factory=lambda: {"default": 0.45, "discusses": 0.35, "reports_on": 0.45, "company_response": 0.55}
+    )
+    summary_max_per_day: int = Field(default=1, gt=0)
+
+    @model_validator(mode="after")
+    def _ranges(self) -> ThreadThresholds:
+        _unit(self.strong_min_confidence)
+        _unit(self.second_thread_min_confidence)
+        if "default" not in self.leaf_attach_min_confidence:
+            raise ValueError("leaf_attach_min_confidence needs a `default`")
+        known = {m.value for m in LinkType}
+        for key, value in self.leaf_attach_min_confidence.items():
+            if key != "default" and key not in known:
+                raise ValueError(f"leaf_attach_min_confidence: {key!r} is not a link_type")
+            _unit(value)
+        return self
+
+    def leaf_threshold(self, link_type: str) -> float:
+        return self.leaf_attach_min_confidence.get(link_type, self.leaf_attach_min_confidence["default"])
+
+
+class LinkingFile(_Strict):
+    citations: CitationThresholds = Field(default_factory=CitationThresholds)
+    edges: EdgeThresholds = Field(default_factory=EdgeThresholds)
+    pairing: PairingThresholds = Field(default_factory=PairingThresholds)
+    similarity: SimilarityThresholds = Field(default_factory=SimilarityThresholds)
+    threads: ThreadThresholds = Field(default_factory=ThreadThresholds)
+
+
+def load_linking(config_dir: Path | None = None) -> LinkingFile:
+    """`config/linking.yaml`, or the §6.1 defaults when the file is absent (a fresh checkout still works)."""
+    path = (config_dir or DEFAULT_CONFIG_DIR) / "linking.yaml"
+    if not path.is_file():
+        return LinkingFile()
+    try:
+        return LinkingFile(**(_read(path) or {}))
+    except Exception as exc:
+        raise ConfigError(f"invalid configuration in {path}: {exc}") from exc
+
+
+class HolidaysFile(_Strict):
+    """`config/holidays.yaml` (§8.2): ``holidays: {<year>: [YYYY-MM-DD, ...]}``. An empty list is legal."""
+
+    holidays: dict[int, list[dt.date]] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _dates_belong_to_their_year(self) -> HolidaysFile:
+        for year, days in self.holidays.items():
+            wrong = [d.isoformat() for d in days if d.year != year]
+            if wrong:
+                raise ValueError(f"holidays under {year} fall in another year: {', '.join(wrong)}")
+        return self
+
+    @property
+    def dates(self) -> frozenset[dt.date]:
+        return frozenset(d for days in self.holidays.values() for d in days)
+
+
+def load_holidays(config_dir: Path | None = None) -> HolidaysFile:
+    """`config/holidays.yaml`; a missing file means no holidays (staleness is still correct)."""
+    path = (config_dir or DEFAULT_CONFIG_DIR) / "holidays.yaml"
+    if not path.is_file():
+        return HolidaysFile()
+    try:
+        return HolidaysFile(**(_read(path) or {}))
+    except Exception as exc:
+        raise ConfigError(f"invalid configuration in {path}: {exc}") from exc
 
 
 # --------------------------------------------------------------------------- bundle

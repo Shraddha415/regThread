@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Digest {{ digest.digest_date.isoformat() }}{% endblock %}
+
+{% block main %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Briefing</a><a href="/digests">Digests</a></nav>
+<header class="day">
+  <h1>{{ digest.digest_date.strftime("%A, %-d %B %Y") }}</h1>
+  <p class="lede">{{ digest.event_count }} {{ "item" if digest.event_count == 1 else "items" }} between {{ start }} and {{ end }} (IST).</p>
+</header>
+<section class="sec glass digest-body" aria-label="The digest">
+  {{ body|safe }}
+</section>
+{% endblock %}

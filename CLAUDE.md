@@ -49,12 +49,20 @@ uv run regthreads sources sync                # config/*.yaml → DB
 uv run regthreads sources probe --all         # resolve VERIFY items, save fixtures
 uv run regthreads llm probe [--model X]       # one structured call via LiteLLM: auth, JSON mode, cost source, region
 uv run regthreads fetch <source_key>          # one source, one run
-uv run regthreads pipeline tick               # parse → rules → llm → embed → link → thread
+uv run regthreads parse                       # raw documents → text (retention applied here)
+uv run regthreads extract rules               # §5.1–§5.5 rules over pending events
+uv run regthreads pipeline tick               # parse → rules → citations (llm → embed → link → thread follow)
+uv run regthreads link resolve-pending        # retry unresolved citations (§6.2)
+uv run regthreads features list|enable|disable <key>   # per-stage on/off switches (features.py)
 uv run regthreads extract llm --limit 5 --dry-run   # show prompt + estimated cost, no call
-uv run regthreads threads rebuild             # recompute threads from strong edges
+uv run regthreads eval run --stage final      # gold-set accuracy; says so plainly if the gold set is empty
+uv run regthreads embed [--download]          # event_embeddings (never downloads the model without the flag)
+uv run regthreads link run                    # announcement pairing + similarity edges
+uv run regthreads threads run|rebuild|split|backtest   # §6.6 threads
 uv run regthreads digest --dry-run            # print today's digest Markdown
 uv run regthreads eval run                    # gold-set accuracy (§11.2)
 uv run regthreads serve                       # API + UI on :8000
+uv run python scripts/dev_seed.py             # illustrative documents for UI work (--clear removes them)
 uv run pytest -q                              # unit + integration (needs postgres)
 uv run pytest -m live                         # opt-in network tests
 ```
@@ -80,26 +88,41 @@ data/              raw documents (gitignored)
 
 ## Current phase
 
-**Phase 0 — Foundation and source probe** (§12). Every task that can be done without an owner-supplied
-input is done and verified; two Definition-of-Done items are gated on the owner.
+**Phases 0-5 are code-complete and tested offline.** The build is finished; what is left is running it against the
+real world, which needs things only the owner can supply. About 1,700 tests pass (`ruff`, `mypy` and `pytest` green).
+Decisions: `decision.md` D-001 … D-170; operating guide: `docs/runbook.md`.
 
-Done and checked end to end:
+**Code-complete and tested offline** (fakes, `httpx.MockTransport`, saved or synthetic fixtures):
 
-- `docker compose up` → `/health` **200** `{"status":"ok","db":"ok","last_pipeline_tick":null}`
-- `db upgrade` → the §3 schema, 21 tables / 15 enums / 59 indexes; `downgrade base` → `upgrade head`
-  reproduces it exactly and a second `upgrade` is a no-op
-- `sources sync` → 21 sources (16 enabled), 19 companies, 51 entity types; second run inserts nothing
-- `PoliteClient` (§4.2) and `sources probe` built, with offline tests
-- `extract/llm/{client,caps}.py` and `llm probe` built, with offline tests
-- Appendix A: **V13** and **V14** PASS, **V12** partial (library facts resolved; model id and region
-  need credentials), **V8** researched with a recommendation — see `docs/source-notes.md`
+- fetch for RBI, SEBI, NPCI (synthetic), editorial, newsroom, Reddit (synthetic) and BSE (synthetic); parse and the OCR
+  seam; rules extraction; LLM extraction, the light pass and the budget; embeddings and hybrid search; citations,
+  pairing, similarity, company and attacher edges; threads with guardrails, rebuild and split
+- the digest, the Atom feed, the API (`/api/v1/*`), the UI (briefing, event, thread, sources, digests, review, settings)
+- health (§8.2): business-hours staleness with `config/holidays.yaml`, fetch_error, circuit_open, budget (warning and
+  exhausted are separate alerts), parse_failure, alert delivery through injectable senders; the §2.5 failure semantics
+- backfill tooling: RBI archive postback traversal, `backfill`, `extract batch-submit|batch-poll`, the `sequential`
+  backend, `scripts/backfill.sh` (off unless the `backfill` switch is on); prune; `eval freshness`; `threads backtest`
+  with refused merges and confirmations; 25 feature switches
+- CI (ruff, mypy, migrations round trip, pytest against Postgres), README, runbook, ADRs 0001-0005
 
-Blocked on the owner:
+**Has never run against the real world.** Each of these is built and tested only against fakes:
 
-- `CONTACT_EMAIL` — `sources probe --all` refuses to run without a real address (NFR-4), which gates
-  V1–V7, V10, V11 and the RBI/SEBI/NPCI fixtures
-- Vertex AI service-account key, `VERTEXAI_PROJECT`, region and the enabled model — gates `llm probe`,
-  V12's model half and V16
-- the BSE Terms-of-Use ruling (A-4 / V8); `bse_announcements` ships `enabled: false` meanwhile
+| Not yet run | What the owner must supply |
+|---|---|
+| Live fetching of any source (RBI, SEBI, NPCI, BSE, news, Reddit); `sources probe`; the selectors and field names are from saved pages or synthetic fixtures | `CONTACT_EMAIL`; NPCI needs a retry from an Indian IP (V7); the BSE Terms-of-Use ruling (V8); a Reddit OAuth decision (an ADR) |
+| A real LLM: extraction, the light pass, thread summaries; JSON mode, prices, region (V12/V16) | `LLM_MODEL` and Vertex AI (or another provider) credentials, then `regthreads llm probe` |
+| The real embedding model and every similarity and thread threshold in `config/linking.yaml` | one-time `regthreads embed --download` with network; real data and `threads backtest` to tune them |
+| Email and Telegram delivery of the digest and alerts | `SMTP_*`, `DIGEST_EMAIL_TO`, `TELEGRAM_*` |
+| OCR with real Tesseract (the seam is tested with a fake) | Tesseract installed in the runtime image and a scanned sample |
+| The backfill (RBI postback with a reused viewstate, the sequential LLM run, cost and duration) | everything above, then a deliberate run of `scripts/backfill.sh` (estimate: up to ~$20) |
+| Gold-set accuracy numbers (`eval run`: 90% on effective date and applies-to) | someone to label ~100 items (`scripts/label_gold.py`); the shipped gold file is empty |
+| Capture freshness, cross-regulator thread coverage and monthly spend as measured criteria (`eval freshness`, `threads backtest`) | a live week of running |
+| The holiday list | RBI's "Bank Holidays" copied into `config/holidays.yaml` (V15) |
+| Saving anything from the Review and Settings pages | an `API_KEY` in `.env` |
 
-Do not start Phase 1 until the first two are resolved and the DoD is met.
+Also not done: `events.supersedes_event_id` is never written (F083); no UI button to confirm a thread (CLI and API only);
+the `vertex` and `anthropic` batch backends are stubs (§5.6 VERIFY); no `newsroom_*` source is configured (which company
+feeds to watch is for the owner); Phase 1/2 leftovers (index pagination beyond the archive tool, V5/V6/V7).
+
+First live steps, in order: `db upgrade` → `sources sync` → `sources probe --all` → `llm probe` → `embed --download` →
+`fetch rbi_notifications` → `pipeline tick` → `digest --dry-run` → `eval freshness` → `threads backtest`.

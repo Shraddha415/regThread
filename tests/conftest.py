@@ -21,6 +21,16 @@ def repo_root() -> Path:
     return REPO_ROOT
 
 
+def _upgrade_to_head() -> None:
+    """The test database may predate a migration (Phase 3 adds 0002); bring it to head, idempotently."""
+    from alembic import command
+    from alembic.config import Config
+
+    cfg = Config(str(REPO_ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(REPO_ROOT / "alembic"))
+    command.upgrade(cfg, "head")
+
+
 @pytest.fixture(scope="session")
 def db_engine() -> Iterator[Engine]:
     """An engine against the migrated database, or a skip when PostgreSQL is not available."""
@@ -34,5 +44,6 @@ def db_engine() -> Iterator[Engine]:
     except Exception as exc:  # pragma: no cover - environment dependent
         engine.dispose()
         pytest.skip(f"PostgreSQL not reachable at {url.rsplit('@', 1)[-1]}: {type(exc).__name__}")
+    _upgrade_to_head()
     yield engine
     engine.dispose()

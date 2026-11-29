@@ -97,12 +97,14 @@ sources:
         # /enforcement/recovery-proceedings/, which §4.4 does not map. They are enforcement orders.
         "/enforcement/recovery-proceedings/": order
       body_selector: "div.circular-body, article"           # VERIFY
+      capture_pdf_link: true                                # the landing page's PDF becomes events.pdf_url (V6: unverified)
 
   - key: npci_upi
     name: NPCI UPI circulars
     source_type: regulator
     issuer: NPCI
     fetch_kind: html_list
+    enabled: false   # V7 FAIL: NPCI answers 403 and no real listing was ever seen; synthetic fixtures only
     url: https://www.npci.org.in/circulars/upi        # VERIFIED 2026-09-24 from npci.org.in/sitemap.xml
     cadence_minutes: 60
     expected_max_gap_hours: 240
@@ -116,6 +118,7 @@ sources:
     source_type: regulator
     issuer: NPCI
     fetch_kind: html_list
+    enabled: false   # V7 FAIL: NPCI answers 403 and no real listing was ever seen; synthetic fixtures only
     url: https://www.npci.org.in/circulars/rupay        # VERIFIED 2026-09-24 from npci.org.in/sitemap.xml
     cadence_minutes: 120
     expected_max_gap_hours: 480
@@ -126,6 +129,7 @@ sources:
     source_type: regulator
     issuer: NPCI
     fetch_kind: html_list
+    enabled: false   # V7 FAIL: NPCI answers 403 and no real listing was ever seen; synthetic fixtures only
     url: https://www.npci.org.in/circulars/imps        # VERIFIED 2026-09-24 from npci.org.in/sitemap.xml
     cadence_minutes: 180
     expected_max_gap_hours: 720
@@ -136,6 +140,7 @@ sources:
     source_type: regulator
     issuer: NPCI
     fetch_kind: html_list
+    enabled: false   # V7 FAIL: NPCI answers 403 and no real listing was ever seen; synthetic fixtures only
     url: https://www.npci.org.in/circulars/nach        # VERIFIED 2026-09-24 from npci.org.in/sitemap.xml
     cadence_minutes: 180
     expected_max_gap_hours: 720
@@ -146,6 +151,7 @@ sources:
     source_type: regulator
     issuer: NPCI
     fetch_kind: html_list
+    enabled: false   # V7 FAIL: NPCI answers 403 and no real listing was ever seen; synthetic fixtures only
     url: https://www.npci.org.in/circulars/aeps        # VERIFIED 2026-09-24 from npci.org.in/sitemap.xml
     cadence_minutes: 180
     expected_max_gap_hours: 720

@@ -35,6 +35,14 @@ sources_app = typer.Typer(help="Source registry and probing (§4).", no_args_is_
 app.add_typer(sources_app, name="sources")
 llm_app = typer.Typer(help="LLM access through LiteLLM (§5.6).", no_args_is_help=True)
 app.add_typer(llm_app, name="llm")
+extract_app = typer.Typer(help="Extraction stages (§5).", no_args_is_help=True)
+app.add_typer(extract_app, name="extract")
+pipeline_app = typer.Typer(help="The chained pipeline (§2.2).", no_args_is_help=True)
+app.add_typer(pipeline_app, name="pipeline")
+link_app = typer.Typer(help="Linking (§6).", no_args_is_help=True)
+app.add_typer(link_app, name="link")
+features_app = typer.Typer(help="Feature switches: turn pipeline capabilities on and off.", no_args_is_help=True)
+app.add_typer(features_app, name="features")
 
 
 @app.callback()
@@ -271,6 +279,427 @@ def llm_probe(
 
     if not outcome.ok:
         raise typer.Exit(code=1)
+
+
+@app.command("fetch")
+def fetch(key: str = typer.Argument(..., help="Source key, e.g. rbi_notifications.")) -> None:
+    """One fetch run for one source (§4.1). Needs CONTACT_EMAIL and a prior `sources sync`."""
+    from regthreads.fetch.service import fetch_source
+
+    try:
+        report = fetch_source(key)
+    except Exception as exc:  # ConfigError (no contact email) and LookupError (no such source)
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(
+        f"{report.source_key}: {report.status} — seen {report.items_seen}, new {report.items_new}, "
+        f"already known {report.items_known}, duplicates {report.duplicates}, errors {len(report.errors)}"
+    )
+    for error in report.errors:
+        typer.secho(f"  {error}", fg=typer.colors.YELLOW, err=True)
+    if report.status == "error":
+        raise typer.Exit(code=1)
+
+
+@app.command("parse")
+def parse(limit: int = typer.Option(200, help="Most documents to parse in this run.")) -> None:
+    """Turn downloaded documents into text (§2.3). Retention is applied here."""
+    from regthreads.db.engine import session
+    from regthreads.parse import runner
+
+    with session() as s:
+        result = runner.run(s, data_dir=get_settings().data_dir, limit=limit)
+    typer.echo(result.report.summary())
+
+
+@extract_app.command("rules")
+def extract_rules(limit: int = typer.Option(200, help="Most events to process in this run.")) -> None:
+    """Run the deterministic extraction rules over pending events (§5.1-§5.5)."""
+    from regthreads.db.engine import session
+    from regthreads.extract.rules import runner
+
+    with session() as s:
+        report = runner.run(s, limit=limit)
+    typer.echo(report.summary())
+
+
+@extract_app.command("llm")
+def extract_llm(
+    limit: int = typer.Option(20, help="Most events to process (or to show with --dry-run)."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Print the prompt and the estimated cost; call nothing."),
+) -> None:
+    """The language-model extraction stage (§5.6). Budgeted: stops cleanly when a cap would be crossed."""
+    from regthreads.db.engine import session
+    from regthreads.extract.llm import runner
+
+    settings = get_settings()
+    try:
+        settings.require_llm_model()
+    except Exception as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    with session() as s:
+        if dry_run:
+            planned = runner.plan(s, settings, limit)
+            if not planned:
+                typer.echo("nothing to extract: no rules_done event is waiting for the model.")
+                return
+            typer.echo(f"model: {settings.llm_model}   events: {len(planned)}\n")
+            typer.echo("=== SYSTEM PROMPT (shared by every call) ===\n" + planned[0].system)
+            for p in planned:
+                est = f"${p.estimate_usd:.4f}" if p.estimate_usd is not None else "unknown (no price)"
+                typer.echo(f"\n=== {p.event.id}  {p.event.issuer}  {p.event.title[:80]}  est. {est} ===\n{p.user}")
+            total = runner.estimated_usd(planned)
+            typer.echo(f"\nestimated total: {f'${total:.4f}' if total is not None else 'unknown'}   (no call was made)")
+            return
+        report = runner.run(s, settings=settings, limit=limit)
+    typer.echo(report.summary())
+
+
+eval_app = typer.Typer(help="Gold-set evaluation (§11).", no_args_is_help=True)
+app.add_typer(eval_app, name="eval")
+
+
+@eval_app.command("run")
+def eval_run(
+    stage: str = typer.Option("final", help="rules | llm | final"),
+    gold_path: Path = typer.Option(Path("tests/gold/gold_v1.jsonl"), "--gold", help="The gold JSONL file."),
+) -> None:
+    """Score extraction against the gold set (§11.2). An empty gold set is reported as such, never as 100 %."""
+    from regthreads.db.engine import session
+    from regthreads.eval import gold, metrics
+    from regthreads.extract.llm.client import call_llm
+
+    if stage not in metrics.STAGES:
+        raise typer.BadParameter(f"stage must be one of {', '.join(metrics.STAGES)}")
+    try:
+        items = gold.load(gold_path)
+    except gold.GoldError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    with session() as s:
+        report = metrics.evaluate(s, items, stage, settings=get_settings(), caller=call_llm)
+    typer.echo(report.render())
+    if report.empty or not report.matched:
+        raise typer.Exit(code=1)
+
+
+@app.command("embed")
+def embed_command(
+    limit: int = typer.Option(256, help="Most events to embed in this run."),
+    download: bool = typer.Option(False, "--download", help="Allow fastembed to download the model (~130 MB)."),
+) -> None:
+    """Write `event_embeddings` (§6.5). Never downloads the model unless --download is given."""
+    from regthreads.db.engine import session
+    from regthreads.embed import model, runner
+
+    embedder = model.load_embedder(allow_download=download)
+    with session() as s:
+        report = runner.run(s, embedder=embedder, limit=limit)
+    typer.echo(report.summary())
+
+
+@link_app.command("run")
+def link_run() -> None:
+    """Announcement pairing (§6.3) then similarity edges (§6.5)."""
+    from regthreads.db.engine import session
+    from regthreads.link import pairing, similarity
+
+    for stage in (pairing.run, similarity.run):
+        with session() as s:
+            typer.echo(stage(s).summary())
+
+
+threads_app = typer.Typer(help="Story threads (§6.6).", no_args_is_help=True)
+app.add_typer(threads_app, name="threads")
+
+
+@threads_app.command("run")
+def threads_run() -> None:
+    """Assign unthreaded and changed events to threads (the incremental stage)."""
+    from regthreads.db.engine import session
+    from regthreads.extract.llm import thread_summary  # noqa: F401
+    from regthreads.link import threads
+
+    with session() as s:
+        typer.echo(threads.run(s).summary())
+
+
+@threads_app.command("rebuild")
+def threads_rebuild() -> None:
+    """Recompute every thread from strong edges, keeping existing thread ids where possible (F084)."""
+    from regthreads.db.engine import session
+    from regthreads.link import threads
+
+    with session() as s:
+        typer.echo(threads.rebuild(s).summary())
+
+
+@threads_app.command("split")
+def threads_split(
+    thread_id: str = typer.Argument(..., help="The thread to split."),
+    event_ids: list[str] = typer.Argument(..., help="Event ids to move into a new thread."),
+) -> None:
+    """Move events into a new thread rooted on the earliest fact event among them; the crossing edges are suppressed."""
+    import uuid
+
+    from regthreads.db.engine import session
+    from regthreads.link import threads
+
+    try:
+        with session() as s:
+            new = threads.split(s, uuid.UUID(thread_id), [uuid.UUID(e) for e in event_ids])
+            typer.echo(f"new thread {new.id}: {new.title}")
+    except (ValueError, threads.SplitError) as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+
+
+@threads_app.command("backtest")
+def threads_backtest(since: str = typer.Option("2025-09-01", help="Root published on or after this IST date.")) -> None:
+    """Report on the database: multi-issuer threads by month, unresolved citations, refused merges (§11.4)."""
+    import datetime as _dt
+
+    from regthreads.db.engine import session
+    from regthreads.link import threads
+
+    day = _dt.date.fromisoformat(since)
+    with session() as s:
+        typer.echo(threads.backtest(s, day).render(day))
+
+
+@eval_app.command("freshness")
+def eval_freshness(days: int = typer.Option(30, min=1, help="Look at documents captured in the last N days.")) -> None:
+    """How long after publication RBI and NPCI documents were captured (§11.3). Exit 1 unless it passes."""
+    from regthreads.db.engine import session
+    from regthreads.eval import freshness
+
+    with session() as s:
+        report = freshness.measure(s, days)
+    typer.echo(report.render())
+    if not report.passed:
+        raise typer.Exit(code=1)
+
+
+@threads_app.command("confirm")
+def threads_confirm(thread_id: str = typer.Argument(..., help="A multi-issuer thread you have checked.")) -> None:
+    """Record that a person confirmed a thread is correct; `threads backtest` counts these."""
+    import uuid
+
+    from regthreads.db.engine import session
+    from regthreads.db.repo import pipeline_state
+    from regthreads.db.repo import threads as threads_repo
+
+    try:
+        ident = uuid.UUID(thread_id)
+    except ValueError as exc:
+        raise typer.BadParameter("not a thread id") from exc
+    with session() as s:
+        if threads_repo.get(s, ident) is None:
+            typer.secho("no such thread", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=1)
+        typer.echo("confirmed" if pipeline_state.confirm_thread(s, str(ident)) else "already confirmed")
+
+
+@app.command("health")
+def health_command() -> None:
+    """The hourly health run once (§8.2): staleness, breaker, budget, parse failures, then alert delivery."""
+    from regthreads.db.engine import session
+    from regthreads.health import runner
+
+    with session() as s:
+        typer.echo(runner.run(s).summary())
+
+
+@app.command("prune")
+def prune_command() -> None:
+    """Delete fetch history older than 90 days, keeping each source's latest rows (§3.3)."""
+    from regthreads.db.engine import session
+    from regthreads.maintenance import prune
+
+    with session() as s:
+        typer.echo(prune.run(s).summary())
+
+
+def _backfill_gate() -> None:
+    from regthreads import features
+    from regthreads.db.engine import session
+
+    with session() as s:
+        if not features.is_enabled(s, "backfill"):
+            message = "the 'backfill' switch is off: `regthreads features enable backfill` first"
+            typer.secho(message, fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=1)
+
+
+@app.command("backfill")
+def backfill_command(
+    key: str = typer.Argument(..., help="Source key, e.g. rbi_circular_index."),
+    years: list[int] = typer.Option([], "--year", help="Archive year to walk (repeat for several). RBI index only."),
+) -> None:
+    """Pull a source's history through the normal driver (§12 Phase 5). Off unless the 'backfill' switch is on."""
+    from regthreads.fetch import backfill
+    from regthreads.fetch.service import make_client
+
+    settings = get_settings()
+    try:
+        with make_client() as client:
+            report = backfill.run(key, client=client, data_dir=settings.data_dir, years=years or None)
+    except backfill.BackfillRefused as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"{key}: {report.status}, {report.items_seen} seen, {report.items_new} new")
+    if report.status == "error":
+        raise typer.Exit(code=1)
+
+
+@extract_app.command("batch-submit")
+def extract_batch_submit(
+    limit: int = typer.Option(500, min=1, help="Most documents in this batch."),
+    daily_budget: float | None = typer.Option(None, "--daily-budget", min=0, help="USD cap for this run only."),
+) -> None:
+    """Extract with the LLM_BATCH_BACKEND backend, oldest first (§5.6 backfill). Off unless 'backfill' is on."""
+    from regthreads.db.engine import session
+    from regthreads.extract.llm import batch
+
+    _backfill_gate()
+    settings = get_settings()
+    if daily_budget is not None:
+        settings = settings.model_copy(update={"llm_daily_budget_usd": daily_budget})
+    try:
+        backend = batch.get_backend(settings.llm_batch_backend)
+        with session() as s:
+            sub = backend.submit(s, settings, limit=limit)
+    except batch.NotVerified as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    note = f" [{sub.note}]" if sub.note else ""
+    typer.echo(f"batch {sub.batch_id} ({backend.name}): {sub.request_count} document(s){note}")
+
+
+@extract_app.command("batch-poll")
+def extract_batch_poll() -> None:
+    """Check every batch still in progress and apply the finished ones (§5.6)."""
+    from regthreads.db.engine import session
+    from regthreads.db.repo import llm as llm_repo
+    from regthreads.extract.llm import batch
+
+    _backfill_gate()
+    settings = get_settings()
+    try:
+        with session() as s:
+            pending = llm_repo.batches(s, "in_progress")
+            for row in pending:
+                done = batch.get_backend(row.backend).poll(s, row)
+                typer.echo(f"batch {row.id} ({row.backend}): {'ended' if done else 'still in progress'}")
+            if not pending:
+                typer.echo(f"no batch in progress (backend {settings.llm_batch_backend})")
+    except batch.NotVerified as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@sources_app.command("discover-newsrooms")
+def sources_discover_newsrooms(
+    urls: list[str] = typer.Argument(..., help="Newsroom or press pages to scan for RSS/Atom links."),
+) -> None:
+    """Print the feed links each page advertises, so a human can pick one for config/sources.yaml (§4.3).
+
+    One polite fetch per page. Never run by the test suite or by the build agent.
+    """
+    from regthreads.fetch.discover import find_feed_links
+    from regthreads.fetch.service import make_client
+
+    with make_client() as client:
+        for url in urls:
+            response = client.get(url)
+            feeds = find_feed_links(response.content, response.final_url)
+            typer.echo(f"{url}: {', '.join(feeds) if feeds else 'no feed link found'}")
+
+
+@app.command("digest")
+def digest_command(
+    dry_run: bool = typer.Option(False, "--dry-run", help="Print the Markdown; store and send nothing."),
+    date: str | None = typer.Option(None, "--date", help="IST date, YYYY-MM-DD (default today)."),
+) -> None:
+    """Build today's digest (§8.1): store it once per IST date, then deliver on configured channels."""
+    from regthreads.db.engine import session
+    from regthreads.digest import service
+
+    try:
+        day = dt.date.fromisoformat(date) if date else None
+    except ValueError as exc:
+        raise typer.BadParameter("--date must look like 2026-11-29") from exc
+    with session() as s:
+        if dry_run:
+            typer.echo(service.preview(s, day))
+            return
+        result = service.run(s, day=day)
+    if result.stage.skipped:
+        typer.echo("digest: switched off")
+        return
+    sent = "; ".join(result.sent.lines()) or "nothing to send"
+    typer.echo(f"digest: {'built' if result.created else 'already built'}; {sent}")
+
+
+@pipeline_app.command("tick")
+def pipeline_tick(health: bool = typer.Option(False, "--health", help="Also run the health checks (§8.2).")) -> None:
+    """parse → rules → citations, once (§2.2). Reports which stages ran."""
+    from regthreads import pipeline
+
+    report = pipeline.tick(with_health=health)
+    for line in report.lines():
+        typer.echo(line)
+    if not report.ok:
+        raise typer.Exit(code=1)
+
+
+@link_app.command("resolve-pending")
+def link_resolve_pending() -> None:
+    """Retry every unresolved citation against the aliases we now hold (§6.2)."""
+    from regthreads.db.engine import session
+    from regthreads.link import citations
+
+    with session() as s:
+        report = citations.resolve_pending(s)
+    typer.echo(report.summary())
+
+
+@features_app.command("list")
+def features_list() -> None:
+    """Every switch, whether it is on, and what it does."""
+    from regthreads import features
+    from regthreads.db.engine import session
+
+    with session() as s:
+        rows = features.listing(s)
+    for feature, enabled in rows:
+        typer.echo(f"{'on ' if enabled else 'off'}  {feature.key:<16} {feature.label} — {feature.description}")
+
+
+def _flip(key: str, enabled: bool) -> None:
+    from regthreads import features
+    from regthreads.db.engine import session
+
+    try:
+        with session() as s:
+            feature = features.set_enabled(s, key, enabled)
+    except features.UnknownFeature as exc:
+        typer.secho(str(exc.args[0]), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(f"{feature.key}: {'on' if enabled else 'off'} ({feature.label})")
+
+
+@features_app.command("enable")
+def features_enable(key: str = typer.Argument(..., help="Feature key; see `features list`.")) -> None:
+    """Switch a capability on."""
+    _flip(key, True)
+
+
+@features_app.command("disable")
+def features_disable(key: str = typer.Argument(..., help="Feature key; see `features list`.")) -> None:
+    """Switch a capability off. Its stage logs that it was skipped and does nothing."""
+    _flip(key, False)
 
 
 @app.command("serve")

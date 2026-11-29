@@ -175,6 +175,8 @@ class AlertKind(StrEnum):
     BUDGET = "budget"
     DIGEST_FAILURE = "digest_failure"
     CIRCUIT_OPEN = "circuit_open"
+    #: Not in §3.1: added by migration 0002 / ADR 0001 because §6.6 raises it.
+    MERGE_REFUSED = "merge_refused"
 
 
 def _enum(py_enum: type[StrEnum], name: str) -> ENUM:

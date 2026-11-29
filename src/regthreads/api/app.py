@@ -1,8 +1,8 @@
 """FastAPI application factory (§7, §9).
 
-Phase 0 ships only `GET /health`, which is what the Phase 0 Definition of Done measures
-(*"`docker compose up` → /health 200"*). The `/api/v1/*` routers and the Jinja pages arrive with their
-phases.
+`GET /health` is what the Phase 0 Definition of Done measures (*"`docker compose up` → /health 200"*).
+`/api/v1/*` (`api/v1.py`) and the Jinja pages (`api/pages.py`) are mounted below; the §7 error envelope
+is installed by `api/errors.py`.
 """
 
 from __future__ import annotations
@@ -11,9 +11,12 @@ import datetime as dt
 import sys
 from typing import Any
 
-from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from regthreads import __version__
 from regthreads.db.engine import session
@@ -72,6 +75,42 @@ def create_app() -> FastAPI:
     def health() -> JSONResponse:
         status, body = _health()
         return JSONResponse(status_code=status, content=body)
+
+    # §7 UI pages. Imported here so `/health` keeps working if a template is broken at import time.
+    from regthreads.api import errors, pages, v1, v1_ops, v1_threads
+
+    errors.install(app)
+    app.include_router(v1.router)
+    app.include_router(v1_threads.router)
+    app.include_router(v1_ops.router)
+    app.include_router(v1_ops.feed_router)
+
+    app.mount("/static", StaticFiles(directory=pages.HERE / "static"), name="static")
+    app.include_router(pages.router)
+
+    def _error_page(request: Request, status: int, title: str, detail: str) -> Response:
+        ctx = pages.shell_context(request) if status < 500 else {}
+        ctx.update(status=status, title=title, detail=detail)
+        return pages.templates.TemplateResponse(request, "error.html", ctx, status_code=status)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException) -> Response:
+        if request.url.path.startswith("/api/"):
+            return errors.envelope(exc.status_code, errors.default_code(exc.status_code), str(exc.detail))
+        title = "Page not found" if exc.status_code == 404 else "That request did not work"
+        detail = "There is nothing at this address." if exc.detail == "Not Found" else str(exc.detail)
+        return _error_page(request, exc.status_code, title, detail)
+
+    @app.exception_handler(SQLAlchemyError)
+    async def database_error(request: Request, exc: SQLAlchemyError) -> Response:
+        # The page shell needs the database too, so this one renders without it.
+        log.error("pages.db_error", path=request.url.path, error=str(exc)[:300])
+        return _error_page(
+            request,
+            503,
+            "The archive is not reachable",
+            "RegThreads could not read its database. Check that the postgres service is running, then reload.",
+        )
 
     return app
 

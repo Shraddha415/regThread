@@ -180,7 +180,7 @@ CREATE TYPE member_role        AS ENUM ('root','amendment','extension','withdraw
                                         'announcement','implementation','company_response',
                                         'editorial','community','related');
 CREATE TYPE thread_status      AS ENUM ('open','settled');
-CREATE TYPE alert_kind         AS ENUM ('staleness','fetch_error','parse_failure','budget','digest_failure','circuit_open');
+CREATE TYPE alert_kind         AS ENUM ('staleness','fetch_error','parse_failure','budget','digest_failure','circuit_open','merge_refused');  -- 'merge_refused' added by migration 0002 (docs/adr/0001): §6.6 raises it
 ```
 
 ### 3.2 Tables

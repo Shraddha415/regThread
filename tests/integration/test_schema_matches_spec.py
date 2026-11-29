@@ -64,6 +64,10 @@ def test_no_unexpected_tables(db_engine: Engine, spec_sql: str) -> None:
     assert actual <= expected, f"unexpected tables: {sorted(actual - expected)}"
 
 
+#: §3.1 itself now lists `merge_refused` (amended with ADR 0001); `0001_initial` still creates the original six and
+#: `0002` appends it, so the migrated database equals the document.
+
+
 def test_enum_types_have_exactly_the_spec_labels(db_engine: Engine, spec_sql: str) -> None:
     expected = {
         name: [v.strip().strip("'") for v in values.replace("\n", " ").split(",")]
@@ -122,3 +126,10 @@ def test_event_embeddings_vector_has_384_dimensions(db_engine: Engine) -> None:
             )
         ).scalar_one()
     assert fmt == "vector(384)"
+
+
+def test_the_spec_lists_merge_refused_and_0001_still_does_not(spec_sql: str, repo_root: Path) -> None:
+    assert "'circuit_open','merge_refused'" in spec_sql
+    original = (repo_root / "alembic" / "versions" / "0001_initial.py").read_text()
+    assert "merge_refused" not in original, "0001_initial must stay as first written"
+    assert "merge_refused" in (repo_root / "alembic" / "versions" / "0002_alert_kind_merge_refused.py").read_text()

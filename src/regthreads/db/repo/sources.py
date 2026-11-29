@@ -10,13 +10,14 @@ intact, and a source is retired by setting `enabled: false` in the file.
 from __future__ import annotations
 
 import datetime as dt
-from typing import TYPE_CHECKING
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import Text, cast, func, literal, select, update
+from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.orm import Session
 
-from regthreads.db.models import Source
+from regthreads.db.models import FetchRun, RunStatus, Source
 from regthreads.db.repo._common import WAS_INSERTED, SyncResult
 
 if TYPE_CHECKING:  # config_loader imports this module for sync_to_db(); avoid the cycle at runtime
@@ -24,7 +25,7 @@ if TYPE_CHECKING:  # config_loader imports this module for sync_to_db(); avoid t
 
 #: Keys inside `sources.config` written at run time, not declared in YAML (§4.2). A sync preserves
 #: them; everything else in `config` is replaced from the file.
-_RUNTIME_CONFIG_KEYS = ("degraded_until",)
+_RUNTIME_CONFIG_KEYS = ("degraded_until", "consecutive_failures")
 
 _SYNCED_COLUMNS = (
     "name",
@@ -98,3 +99,76 @@ def list_all(session: Session) -> list[Source]:
 
 def list_enabled(session: Session) -> list[Source]:
     return list(session.execute(select(Source).where(Source.enabled).order_by(Source.key)).scalars())
+
+
+@dataclass(frozen=True)
+class SourceHealth:
+    """One source with what its fetch history says (§7 `SourceHealth`, the parts the UI shows)."""
+
+    source: Source
+    last_run_at: dt.datetime | None
+    last_status: RunStatus | None
+    last_error: str | None
+    last_success_at: dt.datetime | None
+    last_new_item_at: dt.datetime | None
+
+
+def list_with_health(session: Session) -> list[SourceHealth]:
+    """Every source, fact sources first, with its latest run and its last good run."""
+    good = FetchRun.status.in_((RunStatus.OK, RunStatus.SKIPPED, RunStatus.PARTIAL))
+    marks = {
+        source_id: (success, new)
+        for source_id, success, new in session.execute(
+            select(
+                FetchRun.source_id,
+                func.max(FetchRun.started_at).filter(good),
+                func.max(FetchRun.started_at).filter(FetchRun.items_new > 0),
+            ).group_by(FetchRun.source_id)
+        )
+    }
+    latest = {
+        run.source_id: run
+        for run in session.execute(
+            select(FetchRun).distinct(FetchRun.source_id).order_by(FetchRun.source_id, FetchRun.started_at.desc())
+        ).scalars()
+    }
+    out = []
+    for s in session.execute(
+        select(Source).order_by(Source.is_fact_source.desc(), Source.issuer, Source.name)
+    ).scalars():
+        run = latest.get(s.id)
+        success, new = marks.get(s.id, (None, None))
+        out.append(
+            SourceHealth(
+                source=s,
+                last_run_at=run.started_at if run else None,
+                last_status=run.status if run else None,
+                last_error=run.error if run else None,
+                last_success_at=success,
+                last_new_item_at=new,
+            )
+        )
+    return out
+
+
+def load_breaker(source: Source) -> tuple[int, dt.datetime | None]:
+    """The circuit-breaker state the last run persisted: ``(consecutive_failures, degraded_until)`` (D-042)."""
+    raw = source.config.get("degraded_until")
+    try:
+        until = dt.datetime.fromisoformat(str(raw).replace("Z", "+00:00")) if raw else None
+    except ValueError:
+        until = None
+    return int(source.config.get("consecutive_failures", 0) or 0), until
+
+
+def save_breaker(session: Session, source_id: int, failures: int, degraded_until: dt.datetime | None) -> None:
+    """Write the breaker into `sources.config` without touching the YAML-owned keys (D-066)."""
+    patch: dict[str, object] = {"consecutive_failures": failures}
+    base: Any = Source.config
+    if degraded_until is not None:
+        patch["degraded_until"] = degraded_until.astimezone(dt.UTC).isoformat()
+    else:
+        base = base.op("-")(cast("degraded_until", Text))
+    session.execute(
+        update(Source).where(Source.id == source_id).values(config=base.op("||")(literal(patch, type_=JSONB)))
+    )

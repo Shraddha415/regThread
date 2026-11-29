@@ -71,11 +71,12 @@ select = ["E", "F", "I", "UP", "B", "C4", "SIM", "RUF"]
 ignore = [
   "B008",    # FastAPI/Typer idiom: callable defaults (Depends(), typer.Option())
   "RUF012",  # ClassVar annotations not required on Pydantic/SQLAlchemy class attrs
+  "SIM905",  # a split() word list is the readable form for stop words
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "alembic/versions/*" = ["E501"]   # DDL copied verbatim from SYSTEM_DESIGN §3
-"tests/**" = ["E501"]             # fixture strings and regex tables
+"tests/**" = ["E501", "C408"]     # fixture strings, regex tables, dict(...) rows in builders
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
@@ -95,6 +96,8 @@ warn_return_any = true
 [[tool.mypy.overrides]]
 module = [
   "feedparser.*",
+  "lxml.*",
+  "markdown.*",
   "trafilatura.*",
   "litellm.*",
   "fastembed.*",

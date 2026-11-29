@@ -28,6 +28,7 @@ import time
 import urllib.robotparser
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from typing import Any
 from urllib.parse import ParseResult, urlparse, urlunparse
 
 import httpx
@@ -341,17 +342,28 @@ class PoliteClient:
         return _RobotsEntry(parser=parser, fetched_at_monotonic=self.monotonic())
 
     # ------------------------------------------------------------------ the request
-    def get(
+    def get(self, url: str, **kwargs: Any) -> FetchResponse:
+        """One polite GET (see :meth:`request`)."""
+        return self.request("GET", url, **kwargs)
+
+    def post(self, url: str, form: Mapping[str, str], **kwargs: Any) -> FetchResponse:
+        """One polite form POST. Only the backfill's ASP.NET postback (RBI circular index, source-notes V3) uses it;
+        everything else about the request - robots.txt, spacing, retries, the breaker - is the GET path's."""
+        return self.request("POST", url, form=form, **kwargs)
+
+    def request(
         self,
+        method: str,
         url: str,
         *,
+        form: Mapping[str, str] | None = None,
         etag: str | None = None,
         last_modified: str | None = None,
         headers: Mapping[str, str] | None = None,
         source_key: str | None = None,
         allowed_hosts: set[str] | None = None,
     ) -> FetchResponse:
-        """One polite GET.
+        """One polite request.
 
         Args:
             etag / last_modified: send a conditional GET. The caller decides — see the module docstring.
@@ -391,7 +403,7 @@ class PoliteClient:
 
         started = self.monotonic()
         try:
-            response, body = self._attempt(url, request_headers, allowed_hosts)
+            response, body = self._attempt(url, request_headers, allowed_hosts, method, form)
         except InvalidRequestURL:
             raise  # our URL is wrong, not the source; see InvalidRequestURL
         except FetchError:
@@ -415,7 +427,12 @@ class PoliteClient:
         )
 
     def _attempt(
-        self, url: str, headers: dict[str, str], allowed_hosts: set[str] | None = None
+        self,
+        url: str,
+        headers: dict[str, str],
+        allowed_hosts: set[str] | None = None,
+        method: str = "GET",
+        form: Mapping[str, str] | None = None,
     ) -> tuple[httpx.Response, bytes]:
         """Issue the request with §4.2's retry policy: 3 attempts, exponential 2-30 s, 429/5xx only."""
 
@@ -431,15 +448,22 @@ class PoliteClient:
             before_sleep=_before_sleep,
         )
         try:
-            return retrying(self._once, url, headers, allowed_hosts)
+            return retrying(self._once, url, headers, allowed_hosts, method, form)
         except _Retryable as exc:
             raise FetchError(f"{url}: {exc}") from exc
 
     def _once(
-        self, url: str, headers: dict[str, str], allowed_hosts: set[str] | None = None
+        self,
+        url: str,
+        headers: dict[str, str],
+        allowed_hosts: set[str] | None = None,
+        method: str = "GET",
+        form: Mapping[str, str] | None = None,
     ) -> tuple[httpx.Response, bytes]:
+        if method != "GET" and allowed_hosts is not None:
+            raise InvalidRequestURL("a POST with an allow-list is not supported: redirects cannot be re-sent safely")
         response = (
-            self._send(url, headers)
+            self._send(url, headers, method, form)
             if allowed_hosts is None
             else self._send_checking_every_hop(url, headers, allowed_hosts)
         )
@@ -455,11 +479,14 @@ class PoliteClient:
         finally:
             response.close()
 
-    def _send(self, url: str, headers: dict[str, str]) -> httpx.Response:
-        """One streamed GET, redirects followed by httpx as §4.2 specifies."""
+    def _send(
+        self, url: str, headers: dict[str, str], method: str = "GET", form: Mapping[str, str] | None = None
+    ) -> httpx.Response:
+        """One streamed request, redirects followed by httpx as §4.2 specifies."""
         self._wait_turn(urlparse(url).netloc)
         try:
-            return self._client.send(self._client.build_request("GET", url, headers=headers), stream=True)
+            request = self._client.build_request(method, url, headers=headers, data=dict(form) if form else None)
+            return self._client.send(request, stream=True)
         except httpx.InvalidURL as exc:
             # Not an httpx.HTTPError, so it would otherwise escape the whole retry/FetchError contract.
             raise InvalidRequestURL(f"{url}: invalid URL: {exc}") from exc
