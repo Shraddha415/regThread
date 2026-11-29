@@ -62,4 +62,8 @@ jobs:
         run: uv run pytest -q
 
       - name: pip-audit
-        run: uv run pip-audit --strict
+        # Audit the locked dependencies only: regthreads itself is not on PyPI, and --strict fails on
+        # anything it cannot look up.
+        run: |
+          uv export --frozen --all-extras --no-emit-project -o "$RUNNER_TEMP/requirements.txt" -q
+          uv run pip-audit --strict --disable-pip -r "$RUNNER_TEMP/requirements.txt"
